@@ -7,10 +7,11 @@ export default async function DailyInterviewPage() {
   const supabase = createClient();
   const today = new Date().toISOString().slice(0, 10);
 
-  const [{ data: interviews }, { data: applications }, { data: walkins }] = await Promise.all([
+  const [{ data: interviews }, { data: applications }, { data: walkins }, { data: allInterviews }] = await Promise.all([
     supabase.from("interview_entries").select("*").eq("interview_date", today).order("created_at", { ascending: false }),
     supabase.from("job_applications").select("*, job_openings(title)"),
     supabase.from("walkin_candidates").select("id, name, email, position_applied").neq("queue_status", "done"),
+    supabase.from("interview_entries").select("*"),
   ]);
 
   const interviewerIds = Array.from(new Set((interviews ?? []).map((i) => i.interviewer_id).filter(Boolean)));
@@ -36,6 +37,25 @@ export default async function DailyInterviewPage() {
     };
   });
 
+  // Build "past interview history" list (across ALL dates, not just today)
+  // so you can log the next round for any candidate from the dropdown.
+  const allAppIds = Array.from(new Set((allInterviews ?? []).map((i) => i.application_id).filter(Boolean)));
+  const allAppById = new Map((applications ?? []).filter((a) => allAppIds.includes(a.id)).map((a) => [a.id, a]));
+
+  const historyMap = new Map<string, { email: string; name: string; position: string; round: number }>();
+  for (const i of allInterviews ?? []) {
+    if (!i.candidate_email) continue;
+    const app = i.application_id ? allAppById.get(i.application_id) : null;
+    const name = app?.candidate_name ?? i.candidate_name ?? i.candidate_email;
+    const position = app?.job_openings?.title ?? i.position_label ?? "";
+    const roundNum = i.round ?? 1;
+    const existing = historyMap.get(i.candidate_email);
+    if (!existing || roundNum >= existing.round) {
+      historyMap.set(i.candidate_email, { email: i.candidate_email, name, position, round: roundNum });
+    }
+  }
+  const history = Array.from(historyMap.values()).sort((a, b) => a.name.localeCompare(b.name));
+
   const total = rows.length;
   const passed = rows.filter((r) => r.outcome === "passed").length;
   const rejected = rows.filter((r) => r.outcome === "rejected").length;
@@ -54,6 +74,7 @@ export default async function DailyInterviewPage() {
           recordInterview={recordInterview}
           applications={applications ?? []}
           walkins={walkins ?? []}
+          history={history}
         />
       </header>
 

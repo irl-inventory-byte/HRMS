@@ -44,16 +44,26 @@ export default async function InterviewsPage() {
     };
   });
 
-  const total = rows.length;
-  const uniqueCandidates = new Set(rows.map((r) => r.candidate_email)).size;
-  const selected = rows.filter((r) => r.outcome === "passed").length;
-
-  const byEmail = new Map<string, string[]>();
-  for (const r of rows) {
-    byEmail.set(r.candidate_email, [...(byEmail.get(r.candidate_email) ?? []), r.outcome]);
+  // Build "past interview history" list for the Log Interview dropdown —
+  // one entry per candidate email, using their most recent round's details.
+  const historyMap = new Map<string, { email: string; name: string; position: string; round: number }>();
+  for (const i of interviews ?? []) {
+    if (!i.candidate_email) continue;
+    const app = i.application_id ? appById.get(i.application_id) : null;
+    const name = app?.candidate_name ?? i.candidate_name ?? i.candidate_email;
+    const position = app?.job_openings?.title ?? i.position_label ?? "";
+    const roundNum = i.round ?? 1;
+    const existing = historyMap.get(i.candidate_email);
+    if (!existing || roundNum >= existing.round) {
+      historyMap.set(i.candidate_email, { email: i.candidate_email, name, position, round: roundNum });
+    }
   }
-  const rejectedAllRounds = Array.from(byEmail.values()).filter((outcomes) => outcomes.every((o) => o === "rejected")).length;
-  const with2PlusRejections = Array.from(rejectionCounts.values()).filter((c) => c >= 2).length;
+  const history = Array.from(historyMap.values()).sort((a, b) => a.name.localeCompare(b.name));
+
+  const total = rows.length;
+  const passed = rows.filter((r) => r.outcome === "passed").length;
+  const rejected = rows.filter((r) => r.outcome === "rejected").length;
+  const pending = rows.filter((r) => r.outcome === "pending").length;
 
   return (
     <>
@@ -61,22 +71,22 @@ export default async function InterviewsPage() {
         <div>
           <h1>Interviews</h1>
           <p style={{ color: "var(--text-dim)", fontSize: 13, marginTop: 4 }}>
-            Every round for every candidate, matched by email. Repeat rejections are flagged automatically.
+            Full interview history across all candidates.
           </p>
         </div>
         <LogInterviewForm
           recordInterview={recordInterview}
           applications={applications ?? []}
           walkins={walkins ?? []}
+          history={history}
         />
       </header>
 
       <div className="tiles">
-        <div className="tile" style={{ borderTop: "3px solid var(--accent)" }}><div className="tile-value">{total}</div><div className="tile-label">Total interview records</div></div>
-        <div className="tile"><div className="tile-value">{uniqueCandidates}</div><div className="tile-label">Unique candidates</div></div>
-        <div className="tile" style={{ borderTop: "3px solid #2ecc71" }}><div className="tile-value">{selected}</div><div className="tile-label">Selected</div></div>
-        <div className="tile" style={{ borderTop: "3px solid #e2493d" }}><div className="tile-value">{rejectedAllRounds}</div><div className="tile-label">Rejected (all rounds)</div></div>
-        <div className="tile" style={{ borderTop: "3px solid #e2a33d" }}><div className="tile-value">{with2PlusRejections}</div><div className="tile-label">Candidates with 2+ rejections</div></div>
+        <div className="tile"><div className="tile-value">{total}</div><div className="tile-label">Total interviews</div></div>
+        <div className="tile" style={{ borderTop: "3px solid #2ecc71" }}><div className="tile-value">{passed}</div><div className="tile-label">Selected</div></div>
+        <div className="tile" style={{ borderTop: "3px solid #e2493d" }}><div className="tile-value">{rejected}</div><div className="tile-label">Rejected</div></div>
+        <div className="tile" style={{ borderTop: "3px solid #e2a33d" }}><div className="tile-value">{pending}</div><div className="tile-label">Pending</div></div>
       </div>
 
       <InterviewsTable rows={rows} />

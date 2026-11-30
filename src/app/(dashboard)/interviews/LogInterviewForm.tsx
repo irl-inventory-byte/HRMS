@@ -15,21 +15,29 @@ type WalkIn = {
   position_applied: string;
 };
 
+type HistoryCandidate = {
+  email: string;
+  name: string;
+  position: string;
+};
+
 export default function LogInterviewForm({
   recordInterview,
   applications,
   walkins,
+  history = [],
 }: {
   recordInterview: (formData: FormData) => Promise<void>;
   applications: Application[];
   walkins: WalkIn[];
+  history?: HistoryCandidate[];
 }) {
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const formRef = useRef<HTMLFormElement>(null);
 
-  const hasOptions = applications.length > 0 || walkins.length > 0;
+  const hasOptions = applications.length > 0 || walkins.length > 0 || history.length > 0;
 
   function handleClose() {
     setOpen(false);
@@ -100,6 +108,15 @@ export default function LogInterviewForm({
                   {walkins.map((w) => (
                     <option key={w.id} value={`walkin:${w.id}`}>
                       {w.name} — {w.email} ({w.position_applied})
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              {history.length > 0 && (
+                <optgroup label="Past interview history">
+                  {history.map((h) => (
+                    <option key={h.email} value={`history:${h.email}::${h.name}::${h.position}`}>
+                      {h.name} — {h.email}{h.position ? ` (${h.position})` : ""}
                     </option>
                   ))}
                 </optgroup>

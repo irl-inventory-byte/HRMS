@@ -15,6 +15,8 @@ export async function recordInterview(formData: FormData) {
   const rawId = formData.get("application_id") as string;
   let application_id: string | null = null;
   let candidate_email: string | null = null;
+  let candidate_name: string | null = null;
+  let history_position: string | null = null;
 
   if (rawId.startsWith("walkin:")) {
     const walkinId = rawId.replace("walkin:", "");
@@ -26,6 +28,14 @@ export async function recordInterview(formData: FormData) {
     if (wErr || !w) throw new Error("Could not find that walk-in candidate.");
     candidate_email = w.email;
     application_id = null;
+  } else if (rawId.startsWith("history:")) {
+    const rest = rawId.replace("history:", "");
+    const [email, name, position] = rest.split("::");
+    candidate_email = email || null;
+    candidate_name = name || null;
+    history_position = position || null;
+    application_id = null;
+    if (!candidate_email) throw new Error("Could not identify that candidate.");
   } else {
     application_id = rawId;
     const { data: app, error: appErr } = await supabase
@@ -41,12 +51,13 @@ export async function recordInterview(formData: FormData) {
   const interview_date = formData.get("interview_date") as string;
   const outcome = formData.get("outcome") as string;
   const feedback = formData.get("feedback") as string;
-  const position_label = (formData.get("role") as string) || null;
+  const position_label = (formData.get("role") as string) || history_position || null;
   const interviewer_name = (formData.get("interviewer_name") as string) || null;
 
   const { error } = await supabase.from("interview_entries").insert({
     application_id,
     candidate_email,
+    candidate_name,
     interviewer_id: user?.id,
     interviewer_name,
     round,
@@ -61,6 +72,7 @@ export async function recordInterview(formData: FormData) {
     const { error: nextError } = await supabase.from("interview_entries").insert({
       application_id,
       candidate_email,
+      candidate_name,
       interviewer_id: null,
       interviewer_name: null,
       round: round + 1,
