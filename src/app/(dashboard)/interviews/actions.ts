@@ -37,18 +37,43 @@ export async function recordInterview(formData: FormData) {
     candidate_email = app.candidate_email;
   }
 
+  const round = Number(formData.get("round")) || 1;
+  const interview_date = formData.get("interview_date") as string;
+  const outcome = formData.get("outcome") as string;
+  const feedback = formData.get("feedback") as string;
+  const position_label = (formData.get("role") as string) || null;
+  const interviewer_name = (formData.get("interviewer_name") as string) || null;
+
   const { error } = await supabase.from("interview_entries").insert({
     application_id,
     candidate_email,
     interviewer_id: user?.id,
-    round: Number(formData.get("round")) || 1,
-    interview_date: formData.get("interview_date") as string,
-    outcome: formData.get("outcome") as string,
-    feedback: formData.get("feedback") as string,
+    interviewer_name,
+    round,
+    interview_date,
+    outcome,
+    feedback,
+    position_label,
   });
   if (error) throw new Error(`Failed to save interview: ${error.message}`);
 
+  if (outcome === "passed") {
+    const { error: nextError } = await supabase.from("interview_entries").insert({
+      application_id,
+      candidate_email,
+      interviewer_id: null,
+      interviewer_name: null,
+      round: round + 1,
+      interview_date: null,
+      outcome: "pending",
+      feedback: null,
+      position_label,
+    });
+    if (nextError) throw new Error(`Saved this round, but failed to queue the next round: ${nextError.message}`);
+  }
+
   revalidatePath("/interviews");
+  revalidatePath("/daily-interview");
 }
 
 export async function updateInterviewOutcome(formData: FormData) {
@@ -70,4 +95,5 @@ export async function updateInterviewOutcome(formData: FormData) {
     .eq("id", id);
   if (error) throw new Error(`Failed to update interview: ${error.message}`);
   revalidatePath("/interviews");
+  revalidatePath("/daily-interview");
 }

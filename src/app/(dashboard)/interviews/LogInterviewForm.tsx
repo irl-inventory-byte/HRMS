@@ -105,6 +105,10 @@ export default function LogInterviewForm({
                 </optgroup>
               )}
             </select>
+            <label>Role</label>
+            <input name="role" placeholder="e.g. Data Analyst" />
+            <label>Interviewer name</label>
+            <input name="interviewer_name" placeholder="Who is conducting this round" />
             <label>Round</label>
             <input name="round" type="number" min={1} defaultValue={1} />
             <label>Interview date</label>
