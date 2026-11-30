@@ -32,16 +32,12 @@ export default function InterviewsTable({ rows }: { rows: Row[] }) {
 
   const sorted = useMemo(() => {
     return [...filtered].sort((a, b) => {
-      const aToday = a.interview_date === todayStr;
-      const bToday = b.interview_date === todayStr;
-      if (aToday && !bToday) return -1;
-      if (!aToday && bToday) return 1;
       if (!a.interview_date && !b.interview_date) return 0;
       if (!a.interview_date) return 1;
       if (!b.interview_date) return -1;
-      return b.interview_date.localeCompare(a.interview_date);
+      return a.interview_date.localeCompare(b.interview_date);
     });
-  }, [filtered, todayStr]);
+  }, [filtered]);
 
   function openEdit(r: Row) {
     setEditing(r);
@@ -86,9 +82,9 @@ export default function InterviewsTable({ rows }: { rows: Row[] }) {
             <col style={{ width: "9%" }} />
             <col style={{ width: "10%" }} />
             <col style={{ width: "6%" }} />
-            <col style={{ width: "9%" }} />
             <col style={{ width: "11%" }} />
             <col style={{ width: "7%" }} />
+            <col style={{ width: "10%" }} />
             <col style={{ width: "10%" }} />
             <col style={{ width: "6%" }} />
           </colgroup>
