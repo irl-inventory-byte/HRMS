@@ -40,6 +40,7 @@ export default function Nav({
           <Link href="/jobs" className={linkClass("/jobs")}>Job Openings</Link>
           <Link href="/walkin" className={linkClass("/walkin")}>Walk-in Queue</Link>
           <Link href="/interviews" className={linkClass("/interviews")}>Interviews</Link>
+          <Link href="/daily-interview" className={linkClass("/daily-interview")}>Daily Interview</Link>
           <Link href="/applications" className={linkClass("/applications")}>Applications</Link>
         </div>
 
