@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useMemo, useRef, useState, useTransition } from "react";
 
 type Application = {
   id: string;
@@ -22,6 +22,14 @@ type HistoryCandidate = {
   name: string;
   position: string;
   source?: string;
+};
+
+type CandidateOption = {
+  value: string;
+  label: string;
+  position: string;
+  source: string;
+  group: "Job applications" | "Walk-in queue" | "Past interview history";
 };
 
 export default function LogInterviewForm({
@@ -46,7 +54,55 @@ export default function LogInterviewForm({
   const [source, setSource] = useState("");
   const [interviewDate, setInterviewDate] = useState(todayStr);
 
-  const hasOptions = applications.length > 0 || walkins.length > 0 || history.length > 0;
+  const [selectedValue, setSelectedValue] = useState("");
+  const [selectedLabel, setSelectedLabel] = useState("");
+  const [query, setQuery] = useState("");
+  const [comboOpen, setComboOpen] = useState(false);
+
+  const allOptions: CandidateOption[] = useMemo(() => {
+    const fromApps: CandidateOption[] = applications.map((a) => ({
+      value: a.id,
+      label: `${a.candidate_name} — ${a.candidate_email}`,
+      position: a.position ?? "",
+      source: "",
+      group: "Job applications",
+    }));
+    const fromWalkins: CandidateOption[] = walkins.map((w) => ({
+      value: `walkin:${w.id}`,
+      label: `${w.name} — ${w.email} (${w.position_applied})`,
+      position: w.position_applied ?? "",
+      source: w.source ?? "",
+      group: "Walk-in queue",
+    }));
+    const fromHistory: CandidateOption[] = history.map((h) => ({
+      value: `history:${h.email}::${h.name}::${h.position}`,
+      label: `${h.name} — ${h.email}${h.position ? ` (${h.position})` : ""}`,
+      position: h.position ?? "",
+      source: h.source ?? "",
+      group: "Past interview history",
+    }));
+    return [...fromApps, ...fromWalkins, ...fromHistory];
+  }, [applications, walkins, history]);
+
+  const hasOptions = allOptions.length > 0;
+
+  const visibleOptions = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) {
+      // Default view (no search yet): show the small active lists, not the whole history.
+      return allOptions.filter((o) => o.group !== "Past interview history").slice(0, 50);
+    }
+    return allOptions.filter((o) => o.label.toLowerCase().includes(q)).slice(0, 50);
+  }, [allOptions, query]);
+
+  const groupedVisible = useMemo(() => {
+    const groups: Record<string, CandidateOption[]> = {};
+    for (const o of visibleOptions) {
+      groups[o.group] = groups[o.group] ?? [];
+      groups[o.group].push(o);
+    }
+    return groups;
+  }, [visibleOptions]);
 
   function handleClose() {
     setOpen(false);
@@ -54,23 +110,31 @@ export default function LogInterviewForm({
     setRole("");
     setSource("");
     setInterviewDate(todayStr);
+    setSelectedValue("");
+    setSelectedLabel("");
+    setQuery("");
+    setComboOpen(false);
     formRef.current?.reset();
   }
 
-  function handleCandidateChange(e: React.ChangeEvent<HTMLSelectElement>) {
-    const opt = e.target.selectedOptions[0];
-    if (!opt) return;
-    const position = opt.dataset.position || "";
-    const optSource = opt.dataset.source || "";
-    setRole(position);
-    setSource(optSource);
-    // Always keep interview date defaulted to today unless the user has changed it manually.
+  function selectOption(opt: CandidateOption) {
+    setSelectedValue(opt.value);
+    setSelectedLabel(opt.label);
+    setQuery("");
+    setComboOpen(false);
+    setRole(opt.position || "");
+    setSource(opt.source || "");
     if (!interviewDate) setInterviewDate(todayStr);
   }
 
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (!selectedValue) {
+      setError("Please select a candidate first.");
+      return;
+    }
     const formData = new FormData(e.currentTarget);
+    formData.set("application_id", selectedValue);
     setError(null);
     startTransition(async () => {
       try {
@@ -99,7 +163,7 @@ export default function LogInterviewForm({
 
       {open && (
         <div className="card" style={{
-          position: "absolute", right: 0, top: "calc(100% + 8px)", width: 340, zIndex: 10,
+          position: "absolute", right: 0, top: "calc(100% + 8px)", width: 360, zIndex: 10,
         }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
             <strong style={{ fontSize: 14 }}>Log interview</strong>
@@ -117,47 +181,56 @@ export default function LogInterviewForm({
 
           <form ref={formRef} onSubmit={handleSubmit}>
             <label>Application</label>
-            <select name="application_id" required defaultValue="" onChange={handleCandidateChange}>
-              <option value="" disabled>Select a candidate…</option>
-              {!hasOptions && <option value="">No candidates yet</option>}
-              {applications.length > 0 && (
-                <optgroup label="Job applications">
-                  {applications.map((a) => (
-                    <option key={a.id} value={a.id} data-position={a.position ?? ""} data-source="">
-                      {a.candidate_name} — {a.candidate_email}
-                    </option>
+            <div style={{ position: "relative" }}>
+              <input
+                type="text"
+                placeholder={hasOptions ? "Search by name or email…" : "No candidates yet"}
+                value={comboOpen ? query : selectedLabel}
+                disabled={!hasOptions}
+                onFocus={() => { setComboOpen(true); setQuery(""); }}
+                onChange={(e) => { setQuery(e.target.value); setComboOpen(true); }}
+                onBlur={() => { setTimeout(() => setComboOpen(false), 150); }}
+                style={{ width: "100%" }}
+              />
+              {comboOpen && hasOptions && (
+                <div
+                  style={{
+                    position: "absolute", left: 0, right: 0, top: "calc(100% + 2px)",
+                    maxHeight: 220, overflowY: "auto", background: "var(--bg-card, #1c1c24)",
+                    border: "1px solid var(--border, #444)", borderRadius: 6, zIndex: 20,
+                  }}
+                >
+                  {Object.keys(groupedVisible).length === 0 && (
+                    <div style={{ padding: "8px 10px", fontSize: 12, color: "var(--text-dim)" }}>
+                      No matches.
+                    </div>
+                  )}
+                  {!query && (
+                    <div style={{ padding: "6px 10px", fontSize: 11, color: "var(--text-dim)" }}>
+                      Type a name to search past interview history too.
+                    </div>
+                  )}
+                  {Object.entries(groupedVisible).map(([group, opts]) => (
+                    <div key={group}>
+                      <div style={{ padding: "4px 10px", fontSize: 11, fontWeight: 700, color: "var(--text-dim)" }}>
+                        {group}
+                      </div>
+                      {opts.map((o) => (
+                        <div
+                          key={o.value}
+                          onMouseDown={(e) => { e.preventDefault(); selectOption(o); }}
+                          style={{ padding: "6px 10px", fontSize: 13, cursor: "pointer" }}
+                          onMouseEnter={(e) => (e.currentTarget.style.background = "var(--accent-mid)")}
+                          onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
+                        >
+                          {o.label}
+                        </div>
+                      ))}
+                    </div>
                   ))}
-                </optgroup>
+                </div>
               )}
-              {walkins.length > 0 && (
-                <optgroup label="Walk-in queue">
-                  {walkins.map((w) => (
-                    <option
-                      key={w.id}
-                      value={`walkin:${w.id}`}
-                      data-position={w.position_applied ?? ""}
-                      data-source={w.source ?? ""}
-                    >
-                      {w.name} — {w.email} ({w.position_applied})
-                    </option>
-                  ))}
-                </optgroup>
-              )}
-              {history.length > 0 && (
-                <optgroup label="Past interview history">
-                  {history.map((h) => (
-                    <option
-                      key={h.email}
-                      value={`history:${h.email}::${h.name}::${h.position}`}
-                      data-position={h.position ?? ""}
-                      data-source={h.source ?? ""}
-                    >
-                      {h.name} — {h.email}{h.position ? ` (${h.position})` : ""}
-                    </option>
-                  ))}
-                </optgroup>
-              )}
-            </select>
+            </div>
 
             <label>Role</label>
             <input
