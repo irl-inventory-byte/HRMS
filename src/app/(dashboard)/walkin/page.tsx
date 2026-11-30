@@ -3,7 +3,6 @@ import { WalkInCandidate } from "@/types/hrms";
 import { addWalkIn, advanceQueue } from "./actions";
 import { getExitCooldownMap } from "@/lib/exit-cooldown";
 import CheckInQR from "./CheckInQR";
-import WalkInTable from "./WalkInTable";
 
 export default async function WalkInPage() {
   const supabase = createClient();
@@ -89,7 +88,7 @@ export default async function WalkInPage() {
                 <td>{row.queue_status}</td>
                 <td>{row.priorHistory}</td>
                 <td>{String(row.cooldown ?? "—")}</td>
-                <td>{row.created_at}</td>
+                <td>{row.created_at ? row.created_at.slice(0, 10) : "—"}</td>
                 <td>
                   <form action={advanceQueue.bind(null, row.id, "in_progress")}>
                     <button type="submit">Advance</button>
