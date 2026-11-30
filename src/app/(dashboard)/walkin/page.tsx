@@ -1,14 +1,16 @@
 import { createClient } from "@/lib/supabase/server";
 import { WalkInCandidate } from "@/types/hrms";
 import { addWalkIn, advanceQueue } from "./actions";
+import { getExitCooldownMap } from "@/lib/exit-cooldown";
 import CheckInQR from "./CheckInQR";
+import WalkInTable from "./WalkInTable";
 
 export default async function WalkInPage() {
   const supabase = createClient();
   const { data: queue } = await supabase
     .from("walkin_candidates")
     .select("*")
-    .order("created_at") as { data: WalkInCandidate[] | null };
+    .order("created_at", { ascending: false }) as { data: WalkInCandidate[] | null };
 
   const emails = (queue ?? []).map((c) => c.email);
   const { data: priorHistory } = emails.length
@@ -24,6 +26,23 @@ export default async function WalkInPage() {
     list.push(h.status);
     historyByEmail.set(h.candidate_email, list);
   }
+
+  const cooldownMap = await getExitCooldownMap(emails);
+
+  const rows = (queue ?? []).map((c) => {
+    const cooldown = cooldownMap.get((c.email ?? "").toLowerCase()) ?? null;
+    return {
+      id: c.id,
+      name: c.name,
+      email: c.email,
+      position_applied: c.position_applied,
+      source: c.source ?? null,
+      queue_status: c.queue_status,
+      created_at: c.created_at,
+      priorHistory: (historyByEmail.get(c.email) ?? []).join(", ") || "none",
+      cooldown,
+    };
+  });
 
   return (
     <>
@@ -44,30 +63,40 @@ export default async function WalkInPage() {
         </form>
       </div>
 
-      <div className="tablecard">
+      <div className="card">
+        <h4>Queue</h4>
         <table>
-          <thead><tr><th>Name</th><th>Position</th><th>Source</th><th>Status</th><th>Prior history</th><th>Actions</th></tr></thead>
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Email</th>
+              <th>Position</th>
+              <th>Source</th>
+              <th>Status</th>
+              <th>Prior history</th>
+              <th>Exit cooldown</th>
+              <th>Added</th>
+              <th>Action</th>
+            </tr>
+          </thead>
           <tbody>
-            {(queue ?? []).map((c) => (
-              <tr key={c.id}>
-                <td>{c.name}</td>
-                <td>{c.position_applied}</td>
-                <td>{c.source ?? "—"}</td>
-                <td><span className="badge">{c.queue_status}</span></td>
-                <td>{(historyByEmail.get(c.email) ?? []).join(", ") || "none"}</td>
+            {rows.map((row) => (
+              <tr key={row.id}>
+                <td>{row.name}</td>
+                <td>{row.email}</td>
+                <td>{row.position_applied}</td>
+                <td>{row.source ?? "—"}</td>
+                <td>{row.queue_status}</td>
+                <td>{row.priorHistory}</td>
+                <td>{String(row.cooldown ?? "—")}</td>
+                <td>{row.created_at}</td>
                 <td>
-                  <form action={advanceQueue.bind(null, c.id, "in_progress")} style={{ display: "inline" }}>
-                    <button type="submit">Start</button>
-                  </form>{" "}
-                  <form action={advanceQueue.bind(null, c.id, "done")} style={{ display: "inline" }}>
-                    <button type="submit">Done</button>
+                  <form action={advanceQueue.bind(null, row.id, "in_progress")}>
+                    <button type="submit">Advance</button>
                   </form>
                 </td>
               </tr>
             ))}
-            {(!queue || queue.length === 0) && (
-              <tr><td colSpan={6}>Queue is empty.</td></tr>
-            )}
           </tbody>
         </table>
       </div>

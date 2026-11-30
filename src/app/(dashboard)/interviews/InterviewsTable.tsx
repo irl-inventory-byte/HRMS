@@ -7,23 +7,41 @@ type Row = {
   id: string; candidate_name: string; candidate_email: string; candidate_phone: string | null;
   position: string; round: number; interview_date: string; interviewer: string;
   outcome: string; feedback: string | null; rejectionCount: number;
+  cooldown?: { name: string; exit_date: string; daysLeft: number } | null;
 };
 
 export default function InterviewsTable({ rows }: { rows: Row[] }) {
   const [query, setQuery] = useState("");
   const [outcome, setOutcome] = useState("all");
+  const [dateFilter, setDateFilter] = useState("");
   const [editing, setEditing] = useState<Row | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+
+  const todayStr = new Date().toISOString().slice(0, 10);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return rows.filter((r) => {
       if (outcome !== "all" && r.outcome !== outcome) return false;
+      if (dateFilter && r.interview_date !== dateFilter) return false;
       if (q && !(r.candidate_name + " " + r.candidate_email + " " + r.position).toLowerCase().includes(q)) return false;
       return true;
     });
-  }, [rows, query, outcome]);
+  }, [rows, query, outcome, dateFilter]);
+
+  const sorted = useMemo(() => {
+    return [...filtered].sort((a, b) => {
+      const aToday = a.interview_date === todayStr;
+      const bToday = b.interview_date === todayStr;
+      if (aToday && !bToday) return -1;
+      if (!aToday && bToday) return 1;
+      if (!a.interview_date && !b.interview_date) return 0;
+      if (!a.interview_date) return 1;
+      if (!b.interview_date) return -1;
+      return b.interview_date.localeCompare(a.interview_date);
+    });
+  }, [filtered, todayStr]);
 
   function openEdit(r: Row) {
     setEditing(r);
@@ -46,15 +64,18 @@ export default function InterviewsTable({ rows }: { rows: Row[] }) {
 
   return (
     <>
-      <div style={{ display: "flex", gap: 12, margin: "16px 0", alignItems: "center" }}>
-        <input placeholder="Search candidate, position, email..." value={query} onChange={(e) => setQuery(e.target.value)} style={{ flex: 1 }} />
+      <div style={{ display: "flex", gap: 12, margin: "16px 0", alignItems: "center", flexWrap: "wrap" }}>
+        <input placeholder="Search candidate, position, email..." value={query} onChange={(e) => setQuery(e.target.value)} style={{ flex: 1, minWidth: 200 }} />
         <select value={outcome} onChange={(e) => setOutcome(e.target.value)}>
           <option value="all">All outcomes</option>
           <option value="pending">Pending</option>
           <option value="passed">Selected</option>
           <option value="rejected">Rejected</option>
         </select>
-        <span style={{ color: "var(--text-dim)", fontSize: 13, whiteSpace: "nowrap" }}>{filtered.length} of {rows.length} shown</span>
+        <label style={{ margin: 0, fontSize: 13 }}>Date</label>
+        <input type="date" value={dateFilter} onChange={(e) => setDateFilter(e.target.value)} />
+        {dateFilter && <button type="button" onClick={() => setDateFilter("")}>Clear</button>}
+        <span style={{ color: "var(--text-dim)", fontSize: 13, whiteSpace: "nowrap" }}>{sorted.length} of {rows.length} shown</span>
       </div>
 
       <div className="tablecard">
@@ -66,14 +87,24 @@ export default function InterviewsTable({ rows }: { rows: Row[] }) {
             </tr>
           </thead>
           <tbody>
-            {filtered.map((r) => (
+            {sorted.map((r) => (
               <tr key={r.id}>
-                <td><strong>{r.candidate_name}</strong></td>
+                <td>
+                  <strong>{r.candidate_name}</strong>
+                  {r.cooldown && (
+                    <div style={{ color: "var(--crit)", fontSize: 11, marginTop: 2 }}>
+                      ⚠ Exited {r.cooldown.exit_date} — not eligible for {r.cooldown.daysLeft}d
+                    </div>
+                  )}
+                </td>
                 <td>{r.candidate_email}</td>
                 <td>{r.candidate_phone ?? "—"}</td>
                 <td>{r.position}</td>
                 <td>Round {r.round}</td>
-                <td>{r.interview_date}</td>
+                <td>
+                  {r.interview_date ?? "—"}
+                  {r.interview_date === todayStr && <span className="badge" style={{ marginLeft: 6 }}>Today</span>}
+                </td>
                 <td>{r.interviewer}</td>
                 <td>
                   <span className="badge">
@@ -91,7 +122,7 @@ export default function InterviewsTable({ rows }: { rows: Row[] }) {
                 <td><button onClick={() => openEdit(r)}>Update</button></td>
               </tr>
             ))}
-            {filtered.length === 0 && <tr><td colSpan={11}>No interview records match this filter.</td></tr>}
+            {sorted.length === 0 && <tr><td colSpan={11}>No interview records match this filter.</td></tr>}
           </tbody>
         </table>
       </div>
@@ -165,6 +196,11 @@ export default function InterviewsTable({ rows }: { rows: Row[] }) {
               {editing.rejectionCount >= 2 && (
                 <p style={{ color: "var(--crit)", fontSize: 13, marginTop: 10 }}>
                   ⚠ This candidate already has {editing.rejectionCount} prior rejection(s) on file.
+                </p>
+              )}
+              {editing.cooldown && (
+                <p style={{ color: "var(--crit)", fontSize: 13, marginTop: 10 }}>
+                  ⚠ This candidate exited the company on {editing.cooldown.exit_date} and is not eligible to rejoin for {editing.cooldown.daysLeft} more day(s).
                 </p>
               )}
               {error && <p style={{ color: "var(--crit)", fontSize: 13, marginTop: 10 }}>{error}</p>}

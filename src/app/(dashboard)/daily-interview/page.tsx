@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { getExitCooldownMap } from "@/lib/exit-cooldown";
 import DailyInterviewTable from "./DailyInterviewTable";
 import LogInterviewForm from "../interviews/LogInterviewForm";
 import { recordInterview } from "../interviews/actions";
@@ -37,8 +38,6 @@ export default async function DailyInterviewPage() {
     };
   });
 
-  // Build "past interview history" list (across ALL dates, not just today)
-  // so you can log the next round for any candidate from the dropdown.
   const allAppIds = Array.from(new Set((allInterviews ?? []).map((i) => i.application_id).filter(Boolean)));
   const allAppById = new Map((applications ?? []).filter((a) => allAppIds.includes(a.id)).map((a) => [a.id, a]));
 
@@ -56,6 +55,31 @@ export default async function DailyInterviewPage() {
   }
   const history = Array.from(historyMap.values()).sort((a, b) => a.name.localeCompare(b.name));
 
+  const allEmails = [
+    ...(applications ?? []).map((a) => a.candidate_email),
+    ...(walkins ?? []).map((w) => w.email),
+    ...history.map((h) => h.email),
+  ];
+  const cooldownMap = await getExitCooldownMap(allEmails);
+  const flagLabel = (email: string | null | undefined) =>
+    email && cooldownMap.has(email.toLowerCase()) ? "⚠ EXIT COOLDOWN — " : "";
+
+  const taggedApplications = (applications ?? []).map((a) => ({
+    id: a.id,
+    candidate_name: `${flagLabel(a.candidate_email)}${a.candidate_name}`,
+    candidate_email: a.candidate_email,
+  }));
+  const taggedWalkins = (walkins ?? []).map((w) => ({
+    id: w.id,
+    name: `${flagLabel(w.email)}${w.name}`,
+    email: w.email,
+    position_applied: w.position_applied,
+  }));
+  const taggedHistory = history.map((h) => ({
+    ...h,
+    name: `${flagLabel(h.email)}${h.name}`,
+  }));
+
   const total = rows.length;
   const passed = rows.filter((r) => r.outcome === "passed").length;
   const rejected = rows.filter((r) => r.outcome === "rejected").length;
@@ -72,9 +96,9 @@ export default async function DailyInterviewPage() {
         </div>
         <LogInterviewForm
           recordInterview={recordInterview}
-          applications={applications ?? []}
-          walkins={walkins ?? []}
-          history={history}
+          applications={taggedApplications}
+          walkins={taggedWalkins}
+          history={taggedHistory}
         />
       </header>
 

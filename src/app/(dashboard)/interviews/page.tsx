@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { recordInterview } from "./actions";
+import { getExitCooldownMap } from "@/lib/exit-cooldown";
 import InterviewsTable from "./InterviewsTable";
 import LogInterviewForm from "./LogInterviewForm";
 
@@ -27,8 +28,18 @@ export default async function InterviewsPage() {
     }
   }
 
+  // Exit-cooldown check: anyone who exited the company in the last 2 months
+  // is flagged wherever their email shows up (applications, walk-ins, history, logged rows).
+  const allEmails = [
+    ...(applications ?? []).map((a) => a.candidate_email),
+    ...(walkins ?? []).map((w) => w.email),
+    ...(interviews ?? []).map((i) => i.candidate_email),
+  ];
+  const cooldownMap = await getExitCooldownMap(allEmails);
+
   const rows = (interviews ?? []).map((i) => {
     const app = i.application_id ? appById.get(i.application_id) : null;
+    const cooldown = cooldownMap.get((i.candidate_email ?? "").toLowerCase()) ?? null;
     return {
       id: i.id,
       candidate_name: app?.candidate_name ?? i.candidate_name ?? "Walk-in",
@@ -41,6 +52,7 @@ export default async function InterviewsPage() {
       outcome: i.outcome,
       feedback: i.feedback,
       rejectionCount: rejectionCounts.get(i.candidate_email) ?? 0,
+      cooldown,
     };
   });
 
@@ -60,6 +72,27 @@ export default async function InterviewsPage() {
   }
   const history = Array.from(historyMap.values()).sort((a, b) => a.name.localeCompare(b.name));
 
+  // Tag applications / walk-ins / history entries whose email is in cooldown,
+  // so the Log Interview dropdown shows a warning before HR picks them.
+  const flagLabel = (email: string | null | undefined) =>
+    email && cooldownMap.has(email.toLowerCase()) ? "⚠ EXIT COOLDOWN — " : "";
+
+  const taggedApplications = (applications ?? []).map((a) => ({
+    id: a.id,
+    candidate_name: `${flagLabel(a.candidate_email)}${a.candidate_name}`,
+    candidate_email: a.candidate_email,
+  }));
+  const taggedWalkins = (walkins ?? []).map((w) => ({
+    id: w.id,
+    name: `${flagLabel(w.email)}${w.name}`,
+    email: w.email,
+    position_applied: w.position_applied,
+  }));
+  const taggedHistory = history.map((h) => ({
+    ...h,
+    name: `${flagLabel(h.email)}${h.name}`,
+  }));
+
   const total = rows.length;
   const passed = rows.filter((r) => r.outcome === "passed").length;
   const rejected = rows.filter((r) => r.outcome === "rejected").length;
@@ -76,9 +109,9 @@ export default async function InterviewsPage() {
         </div>
         <LogInterviewForm
           recordInterview={recordInterview}
-          applications={applications ?? []}
-          walkins={walkins ?? []}
-          history={history}
+          applications={taggedApplications}
+          walkins={taggedWalkins}
+          history={taggedHistory}
         />
       </header>
 
