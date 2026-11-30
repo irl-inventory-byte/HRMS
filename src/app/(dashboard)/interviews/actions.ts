@@ -22,11 +22,12 @@ export async function recordInterview(formData: FormData) {
     const walkinId = rawId.replace("walkin:", "");
     const { data: w, error: wErr } = await supabase
       .from("walkin_candidates")
-      .select("email")
+      .select("name, email")
       .eq("id", walkinId)
       .single();
     if (wErr || !w) throw new Error("Could not find that walk-in candidate.");
     candidate_email = w.email;
+    candidate_name = w.name;
     application_id = null;
   } else if (rawId.startsWith("history:")) {
     const rest = rawId.replace("history:", "");
@@ -40,11 +41,12 @@ export async function recordInterview(formData: FormData) {
     application_id = rawId;
     const { data: app, error: appErr } = await supabase
       .from("job_applications")
-      .select("candidate_email")
+      .select("candidate_name, candidate_email")
       .eq("id", application_id)
       .single();
     if (appErr || !app) throw new Error("Could not find that application.");
     candidate_email = app.candidate_email;
+    candidate_name = app.candidate_name;
   }
 
   const round = Number(formData.get("round")) || 1;
@@ -53,6 +55,7 @@ export async function recordInterview(formData: FormData) {
   const feedback = formData.get("feedback") as string;
   const position_label = (formData.get("role") as string) || history_position || null;
   const interviewer_name = (formData.get("interviewer_name") as string) || null;
+  const source = (formData.get("source") as string) || null;
 
   const { error } = await supabase.from("interview_entries").insert({
     application_id,
@@ -65,6 +68,7 @@ export async function recordInterview(formData: FormData) {
     outcome,
     feedback,
     position_label,
+    source,
   });
   if (error) throw new Error(`Failed to save interview: ${error.message}`);
 
@@ -80,6 +84,7 @@ export async function recordInterview(formData: FormData) {
       outcome: "pending",
       feedback: null,
       position_label,
+      source,
     });
     if (nextError) throw new Error(`Saved this round, but failed to queue the next round: ${nextError.message}`);
   }

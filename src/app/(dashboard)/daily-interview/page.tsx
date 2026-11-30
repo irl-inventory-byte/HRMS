@@ -11,7 +11,7 @@ export default async function DailyInterviewPage() {
   const [{ data: interviews }, { data: applications }, { data: walkins }, { data: allInterviews }] = await Promise.all([
     supabase.from("interview_entries").select("*").eq("interview_date", today).order("created_at", { ascending: false }),
     supabase.from("job_applications").select("*, job_openings(title)"),
-    supabase.from("walkin_candidates").select("id, name, email, position_applied").neq("queue_status", "done"),
+    supabase.from("walkin_candidates").select("id, name, email, position_applied, source").neq("queue_status", "done"),
     supabase.from("interview_entries").select("*"),
   ]);
 
@@ -54,16 +54,17 @@ export default async function DailyInterviewPage() {
   const allAppIds = Array.from(new Set((allInterviews ?? []).map((i) => i.application_id).filter(Boolean)));
   const allAppById = new Map((applications ?? []).filter((a) => allAppIds.includes(a.id)).map((a) => [a.id, a]));
 
-  const historyMap = new Map<string, { email: string; name: string; position: string; round: number }>();
+  const historyMap = new Map<string, { email: string; name: string; position: string; source: string; round: number }>();
   for (const i of allInterviews ?? []) {
     if (!i.candidate_email) continue;
     const app = i.application_id ? allAppById.get(i.application_id) : null;
     const name = app?.candidate_name ?? i.candidate_name ?? i.candidate_email;
     const position = app?.job_openings?.title ?? i.position_label ?? "";
+    const source = i.source ?? "";
     const roundNum = i.round ?? 1;
     const existing = historyMap.get(i.candidate_email);
     if (!existing || roundNum >= existing.round) {
-      historyMap.set(i.candidate_email, { email: i.candidate_email, name, position, round: roundNum });
+      historyMap.set(i.candidate_email, { email: i.candidate_email, name, position, source, round: roundNum });
     }
   }
   const history = Array.from(historyMap.values()).sort((a, b) => a.name.localeCompare(b.name));
@@ -81,12 +82,14 @@ export default async function DailyInterviewPage() {
     id: a.id,
     candidate_name: `${flagLabel(a.candidate_email)}${a.candidate_name}`,
     candidate_email: a.candidate_email,
+    position: a.job_openings?.title ?? "",
   }));
   const taggedWalkins = (walkins ?? []).map((w) => ({
     id: w.id,
     name: `${flagLabel(w.email)}${w.name}`,
     email: w.email,
     position_applied: w.position_applied,
+    source: w.source ?? "",
   }));
   const taggedHistory = history.map((h) => ({
     ...h,
