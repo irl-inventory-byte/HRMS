@@ -65,64 +65,80 @@ export default function InterviewsTable({ rows }: { rows: Row[] }) {
   return (
     <>
       <div style={{ display: "flex", gap: 12, margin: "16px 0", alignItems: "center", flexWrap: "wrap" }}>
-        <input placeholder="Search candidate, position, email..." value={query} onChange={(e) => setQuery(e.target.value)} style={{ flex: 1, minWidth: 200 }} />
+        <input placeholder="Search candidate, position, email..." value={query} onChange={(e) => setQuery(e.target.value)} style={{ flex: 1, minWidth: 220 }} />
         <select value={outcome} onChange={(e) => setOutcome(e.target.value)}>
           <option value="all">All outcomes</option>
           <option value="pending">Pending</option>
           <option value="passed">Selected</option>
           <option value="rejected">Rejected</option>
         </select>
-        <label style={{ margin: 0, fontSize: 13 }}>Date</label>
+        <label style={{ margin: 0, fontSize: 13, whiteSpace: "nowrap" }}>Date</label>
         <input type="date" value={dateFilter} onChange={(e) => setDateFilter(e.target.value)} />
         {dateFilter && <button type="button" onClick={() => setDateFilter("")}>Clear</button>}
         <span style={{ color: "var(--text-dim)", fontSize: 13, whiteSpace: "nowrap" }}>{sorted.length} of {rows.length} shown</span>
       </div>
 
-      <div className="tablecard">
-        <table>
+      <div className="tablecard" style={{ overflowX: "auto" }}>
+        <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
+          <colgroup>
+            <col style={{ width: "16%" }} />
+            <col style={{ width: "16%" }} />
+            <col style={{ width: "9%" }} />
+            <col style={{ width: "10%" }} />
+            <col style={{ width: "6%" }} />
+            <col style={{ width: "9%" }} />
+            <col style={{ width: "11%" }} />
+            <col style={{ width: "7%" }} />
+            <col style={{ width: "10%" }} />
+            <col style={{ width: "6%" }} />
+          </colgroup>
           <thead>
             <tr>
-              <th>Candidate</th><th>Email</th><th>Phone</th><th>Position</th><th>Round</th>
-              <th>Interview Date</th><th>Interviewer</th><th>Outcome</th><th>Feedback</th><th>History</th><th>Actions</th>
+              <th>Candidate</th><th>Email</th><th>Position</th><th>Interview Date</th>
+              <th>Round</th><th>Interviewer</th><th>Outcome</th><th>History</th>
+              <th>Feedback</th><th>Actions</th>
             </tr>
           </thead>
           <tbody>
             {sorted.map((r) => (
               <tr key={r.id}>
-                <td>
+                <td style={{ wordBreak: "break-word" }}>
                   <strong>{r.candidate_name}</strong>
                   {r.cooldown && (
-                    <div style={{ color: "var(--crit)", fontSize: 11, marginTop: 2 }}>
-                      ⚠ Exited {r.cooldown.exit_date} — not eligible for {r.cooldown.daysLeft}d
-                    </div>
+                    <span
+                      className="badge"
+                      title={`Exited ${r.cooldown.exit_date}`}
+                      style={{ display: "inline-block", marginLeft: 6, color: "var(--crit)", fontSize: 10 }}
+                    >
+                      ⚠ cooldown {r.cooldown.daysLeft}d
+                    </span>
                   )}
                 </td>
-                <td>{r.candidate_email}</td>
-                <td>{r.candidate_phone ?? "—"}</td>
-                <td>{r.position}</td>
-                <td>Round {r.round}</td>
-                <td>
+                <td style={{ wordBreak: "break-word", fontSize: 12 }}>{r.candidate_email}</td>
+                <td style={{ wordBreak: "break-word" }}>{r.position}</td>
+                <td style={{ whiteSpace: "nowrap" }}>
                   {r.interview_date ?? "—"}
-                  {r.interview_date === todayStr && <span className="badge" style={{ marginLeft: 6 }}>Today</span>}
+                  {r.interview_date === todayStr && <span className="badge" style={{ marginLeft: 4, fontSize: 10 }}>Today</span>}
                 </td>
-                <td>{r.interviewer}</td>
+                <td>{r.round}</td>
+                <td style={{ wordBreak: "break-word" }}>{r.interviewer}</td>
                 <td>
                   <span className="badge">
                     {r.outcome === "passed" ? "Selected" : r.outcome === "rejected" ? "Rejected" : "Pending"}
                   </span>
                 </td>
-                <td>{r.feedback ?? "—"}</td>
                 <td>
                   {r.rejectionCount >= 2 ? (
-                    <span className="badge" style={{ color: "var(--crit)", background: "var(--crit-bg)" }}>
-                      {r.rejectionCount} rejections
+                    <span className="badge" style={{ color: "var(--crit)", background: "var(--crit-bg)", fontSize: 10 }}>
+                      {r.rejectionCount} rej.
                     </span>
                   ) : "—"}
                 </td>
+                <td style={{ wordBreak: "break-word", fontSize: 12 }}>{r.feedback ?? "—"}</td>
                 <td><button onClick={() => openEdit(r)}>Update</button></td>
               </tr>
             ))}
-            {sorted.length === 0 && <tr><td colSpan={11}>No interview records match this filter.</td></tr>}
+            {sorted.length === 0 && <tr><td colSpan={10}>No interview records match this filter.</td></tr>}
           </tbody>
         </table>
       </div>

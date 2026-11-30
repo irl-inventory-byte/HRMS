@@ -14,10 +14,23 @@ export default async function InterviewsPage() {
   ]);
 
   const interviewerIds = Array.from(new Set((interviews ?? []).map((i) => i.interviewer_id).filter(Boolean)));
-  const { data: interviewerProfiles } = interviewerIds.length
-    ? await supabase.from("profiles").select("id, email").in("id", interviewerIds)
-    : { data: [] };
-  const interviewerEmailMap = new Map((interviewerProfiles ?? []).map((p) => [p.id, p.email]));
+  const [{ data: interviewerProfiles }, { data: allowedUsers }] = await Promise.all([
+    interviewerIds.length
+      ? supabase.from("profiles").select("id, email").in("id", interviewerIds)
+      : Promise.resolve({ data: [] as { id: string; email: string }[] }),
+    supabase.from("allowed_users").select("email, full_name"),
+  ]);
+
+  const nameByEmail = new Map((allowedUsers ?? []).map((u) => [(u.email ?? "").toLowerCase(), u.full_name]));
+  const emailById = new Map((interviewerProfiles ?? []).map((p) => [p.id, p.email]));
+
+  function interviewerDisplay(interviewerId: string | null, typedName: string | null) {
+    if (typedName && typedName.trim()) return typedName.trim();
+    const email = interviewerId ? emailById.get(interviewerId) : null;
+    if (!email) return "—";
+    const fullName = nameByEmail.get(email.toLowerCase());
+    return fullName || email;
+  }
 
   const appById = new Map((applications ?? []).map((a) => [a.id, a]));
 
@@ -28,8 +41,6 @@ export default async function InterviewsPage() {
     }
   }
 
-  // Exit-cooldown check: anyone who exited the company in the last 2 months
-  // is flagged wherever their email shows up (applications, walk-ins, history, logged rows).
   const allEmails = [
     ...(applications ?? []).map((a) => a.candidate_email),
     ...(walkins ?? []).map((w) => w.email),
@@ -48,7 +59,7 @@ export default async function InterviewsPage() {
       position: app?.job_openings?.title ?? i.position_label ?? "—",
       round: i.round,
       interview_date: i.interview_date,
-      interviewer: interviewerEmailMap.get(i.interviewer_id) ?? i.interviewer_name ?? "—",
+      interviewer: interviewerDisplay(i.interviewer_id, i.interviewer_name),
       outcome: i.outcome,
       feedback: i.feedback,
       rejectionCount: rejectionCounts.get(i.candidate_email) ?? 0,
@@ -56,8 +67,6 @@ export default async function InterviewsPage() {
     };
   });
 
-  // Build "past interview history" list for the Log Interview dropdown —
-  // one entry per candidate email, using their most recent round's details.
   const historyMap = new Map<string, { email: string; name: string; position: string; round: number }>();
   for (const i of interviews ?? []) {
     if (!i.candidate_email) continue;
@@ -72,8 +81,6 @@ export default async function InterviewsPage() {
   }
   const history = Array.from(historyMap.values()).sort((a, b) => a.name.localeCompare(b.name));
 
-  // Tag applications / walk-ins / history entries whose email is in cooldown,
-  // so the Log Interview dropdown shows a warning before HR picks them.
   const flagLabel = (email: string | null | undefined) =>
     email && cooldownMap.has(email.toLowerCase()) ? "⚠ EXIT COOLDOWN — " : "";
 
