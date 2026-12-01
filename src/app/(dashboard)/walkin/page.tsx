@@ -62,9 +62,20 @@ export default async function WalkInPage() {
         </form>
       </div>
 
-      <div className="card">
-        <h4>Queue</h4>
-        <table>
+      <h4 style={{ margin: "20px 0 8px" }}>Queue</h4>
+      <div className="tablecard" style={{ overflowX: "auto" }}>
+        <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
+          <colgroup>
+            <col style={{ width: "12%" }} />
+            <col style={{ width: "18%" }} />
+            <col style={{ width: "10%" }} />
+            <col style={{ width: "12%" }} />
+            <col style={{ width: "9%" }} />
+            <col style={{ width: "10%" }} />
+            <col style={{ width: "9%" }} />
+            <col style={{ width: "8%" }} />
+            <col style={{ width: "12%" }} />
+          </colgroup>
           <thead>
             <tr>
               <th>Name</th>
@@ -81,24 +92,27 @@ export default async function WalkInPage() {
           <tbody>
             {rows.map((row) => (
               <tr key={row.id}>
-                <td>{row.name}</td>
-                <td>{row.email}</td>
-                <td>{row.position_applied}</td>
-                <td>{row.source ?? "—"}</td>
-                <td>{row.queue_status}</td>
+                <td style={{ wordBreak: "break-word" }}>{row.name}</td>
+                <td style={{ wordBreak: "break-word", fontSize: 12 }}>{row.email}</td>
+                <td style={{ wordBreak: "break-word" }}>{row.position_applied}</td>
+                <td style={{ wordBreak: "break-word" }}>{row.source ?? "—"}</td>
+                <td><span className="badge">{row.queue_status}</span></td>
                 <td>{row.priorHistory}</td>
                 <td>{String(row.cooldown ?? "—")}</td>
-                <td>{row.created_at ? row.created_at.slice(0, 10) : "—"}</td>
-                <td>
-                  <form action={advanceQueue.bind(null, row.id, "in_progress")} style={{ display: "inline" }}>
-                    <button type="submit">Start</button>
-                  </form>{" "}
-                  <form action={advanceQueue.bind(null, row.id, "done")} style={{ display: "inline" }}>
-                    <button type="submit">Done</button>
-                  </form>
+                <td style={{ whiteSpace: "nowrap" }}>{row.created_at ? row.created_at.slice(0, 10) : "—"}</td>
+                <td style={{ whiteSpace: "nowrap" }}>
+                  <div style={{ display: "flex", gap: 6 }}>
+                    <form action={advanceQueue.bind(null, row.id, "in_progress")}>
+                      <button type="submit">Start</button>
+                    </form>
+                    <form action={advanceQueue.bind(null, row.id, "done")}>
+                      <button type="submit">Done</button>
+                    </form>
+                  </div>
                 </td>
               </tr>
             ))}
+            {rows.length === 0 && <tr><td colSpan={9}>Queue is empty.</td></tr>}
           </tbody>
         </table>
       </div>
