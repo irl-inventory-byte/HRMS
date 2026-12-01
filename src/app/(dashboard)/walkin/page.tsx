@@ -90,8 +90,11 @@ export default async function WalkInPage() {
                 <td>{String(row.cooldown ?? "—")}</td>
                 <td>{row.created_at ? row.created_at.slice(0, 10) : "—"}</td>
                 <td>
-                  <form action={advanceQueue.bind(null, row.id, "in_progress")}>
-                    <button type="submit">Advance</button>
+                  <form action={advanceQueue.bind(null, row.id, "in_progress")} style={{ display: "inline" }}>
+                    <button type="submit">Start</button>
+                  </form>{" "}
+                  <form action={advanceQueue.bind(null, row.id, "done")} style={{ display: "inline" }}>
+                    <button type="submit">Done</button>
                   </form>
                 </td>
               </tr>
