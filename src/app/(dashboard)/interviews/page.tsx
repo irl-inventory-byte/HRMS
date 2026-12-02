@@ -65,6 +65,7 @@ export default async function InterviewsPage() {
       feedback: i.feedback,
       rejectionCount: rejectionCounts.get(i.candidate_email) ?? 0,
       cooldown,
+      source: i.application_id ? "Job application" : (i.source || "Walk-in"),
     };
   });
 
@@ -105,6 +106,7 @@ export default async function InterviewsPage() {
   const passed = rows.filter((r) => r.outcome === "passed").length;
   const rejected = rows.filter((r) => r.outcome === "rejected").length;
   const pending = rows.filter((r) => r.outcome === "pending").length;
+  const fromWalkIn = rows.filter((r) => r.source === "Walk-in").length;
 
   return (
     <>
@@ -129,6 +131,7 @@ export default async function InterviewsPage() {
         <div className="tile" style={{ borderTop: "3px solid #2ecc71" }}><div className="tile-value">{passed}</div><div className="tile-label">Selected</div></div>
         <div className="tile" style={{ borderTop: "3px solid #e2493d" }}><div className="tile-value">{rejected}</div><div className="tile-label">Rejected</div></div>
         <div className="tile" style={{ borderTop: "3px solid #e2a33d" }}><div className="tile-value">{pending}</div><div className="tile-label">Pending</div></div>
+        <div className="tile" style={{ borderTop: "3px solid #6D89F4" }}><div className="tile-value">{fromWalkIn}</div><div className="tile-label">From Walk-in</div></div>
       </div>
 
       <InterviewsTable rows={rows} />

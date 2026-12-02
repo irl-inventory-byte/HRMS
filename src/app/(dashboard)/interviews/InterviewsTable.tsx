@@ -6,14 +6,18 @@ import { updateInterviewOutcome } from "./actions";
 type Row = {
   id: string; candidate_name: string; candidate_email: string; candidate_phone: string | null;
   position: string; round: number; interview_date: string; interviewer: string;
-  outcome: string; feedback: string | null; rejectionCount: number;
+  outcome: string; feedback: string | null; rejectionCount: number; source: string;
   cooldown?: { name: string; exit_date: string; daysLeft: number } | null;
 };
+
+const PAGE_SIZE = 25;
 
 export default function InterviewsTable({ rows }: { rows: Row[] }) {
   const [query, setQuery] = useState("");
   const [outcome, setOutcome] = useState("all");
+  const [sourceFilter, setSourceFilter] = useState("all");
   const [dateFilter, setDateFilter] = useState("");
+  const [page, setPage] = useState(1);
   const [editing, setEditing] = useState<Row | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -24,11 +28,12 @@ export default function InterviewsTable({ rows }: { rows: Row[] }) {
     const q = query.trim().toLowerCase();
     return rows.filter((r) => {
       if (outcome !== "all" && r.outcome !== outcome) return false;
+      if (sourceFilter !== "all" && r.source !== sourceFilter) return false;
       if (dateFilter && r.interview_date !== dateFilter) return false;
       if (q && !(r.candidate_name + " " + r.candidate_email + " " + r.position).toLowerCase().includes(q)) return false;
       return true;
     });
-  }, [rows, query, outcome, dateFilter]);
+  }, [rows, query, outcome, sourceFilter, dateFilter]);
 
   const sorted = useMemo(() => {
     return [...filtered].sort((a, b) => {
@@ -38,6 +43,18 @@ export default function InterviewsTable({ rows }: { rows: Row[] }) {
       return a.interview_date.localeCompare(b.interview_date);
     });
   }, [filtered]);
+
+  const totalPages = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const paginated = useMemo(
+    () => sorted.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE),
+    [sorted, safePage]
+  );
+
+  function updateFilter(fn: () => void) {
+    fn();
+    setPage(1);
+  }
 
   function openEdit(r: Row) {
     setEditing(r);
@@ -61,42 +78,55 @@ export default function InterviewsTable({ rows }: { rows: Row[] }) {
   return (
     <>
       <div style={{ display: "flex", gap: 12, margin: "16px 0", alignItems: "center", flexWrap: "wrap" }}>
-        <input placeholder="Search candidate, position, email..." value={query} onChange={(e) => setQuery(e.target.value)} style={{ flex: 1, minWidth: 220 }} />
-        <select value={outcome} onChange={(e) => setOutcome(e.target.value)}>
+        <input
+          placeholder="Search candidate, position, email..."
+          value={query}
+          onChange={(e) => updateFilter(() => setQuery(e.target.value))}
+          style={{ flex: 1, minWidth: 220 }}
+        />
+        <select value={outcome} onChange={(e) => updateFilter(() => setOutcome(e.target.value))}>
           <option value="all">All outcomes</option>
           <option value="pending">Pending</option>
           <option value="passed">Selected</option>
           <option value="rejected">Rejected</option>
         </select>
+        <select value={sourceFilter} onChange={(e) => updateFilter(() => setSourceFilter(e.target.value))}>
+          <option value="all">All sources</option>
+          <option value="Job application">Job application</option>
+          <option value="Walk-in">Walk-in</option>
+          <option value="Referral">Referral</option>
+          <option value="Naukri">Naukri</option>
+        </select>
         <label style={{ margin: 0, fontSize: 13, whiteSpace: "nowrap" }}>Date</label>
-        <input type="date" value={dateFilter} onChange={(e) => setDateFilter(e.target.value)} />
-        {dateFilter && <button type="button" onClick={() => setDateFilter("")}>Clear</button>}
+        <input type="date" value={dateFilter} onChange={(e) => updateFilter(() => setDateFilter(e.target.value))} />
+        {dateFilter && <button type="button" onClick={() => updateFilter(() => setDateFilter(""))}>Clear</button>}
         <span style={{ color: "var(--text-dim)", fontSize: 13, whiteSpace: "nowrap" }}>{sorted.length} of {rows.length} shown</span>
       </div>
 
       <div className="tablecard" style={{ overflowX: "auto" }}>
         <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
           <colgroup>
-            <col style={{ width: "16%" }} />
-            <col style={{ width: "16%" }} />
+            <col style={{ width: "14%" }} />
+            <col style={{ width: "14%" }} />
+            <col style={{ width: "8%" }} />
+            <col style={{ width: "8%" }} />
             <col style={{ width: "9%" }} />
+            <col style={{ width: "5%" }} />
             <col style={{ width: "10%" }} />
-            <col style={{ width: "6%" }} />
-            <col style={{ width: "11%" }} />
             <col style={{ width: "7%" }} />
-            <col style={{ width: "10%" }} />
+            <col style={{ width: "9%" }} />
             <col style={{ width: "10%" }} />
             <col style={{ width: "6%" }} />
           </colgroup>
           <thead>
             <tr>
-              <th>Candidate</th><th>Email</th><th>Position</th><th>Interview Date</th>
+              <th>Candidate</th><th>Email</th><th>Position</th><th>Source</th><th>Interview Date</th>
               <th>Round</th><th>Interviewer</th><th>Outcome</th><th>History</th>
               <th>Feedback</th><th>Actions</th>
             </tr>
           </thead>
           <tbody>
-            {sorted.map((r) => (
+            {paginated.map((r) => (
               <tr key={r.id}>
                 <td style={{ wordBreak: "break-word" }}>
                   <strong>{r.candidate_name}</strong>
@@ -112,6 +142,7 @@ export default function InterviewsTable({ rows }: { rows: Row[] }) {
                 </td>
                 <td style={{ wordBreak: "break-word", fontSize: 12 }}>{r.candidate_email}</td>
                 <td style={{ wordBreak: "break-word" }}>{r.position}</td>
+                <td style={{ wordBreak: "break-word", fontSize: 12 }}>{r.source}</td>
                 <td style={{ whiteSpace: "nowrap" }}>
                   {r.interview_date ?? "—"}
                   {r.interview_date === todayStr && <span className="badge" style={{ marginLeft: 4, fontSize: 10 }}>Today</span>}
@@ -134,9 +165,17 @@ export default function InterviewsTable({ rows }: { rows: Row[] }) {
                 <td><button onClick={() => openEdit(r)}>Update</button></td>
               </tr>
             ))}
-            {sorted.length === 0 && <tr><td colSpan={10}>No interview records match this filter.</td></tr>}
+            {paginated.length === 0 && <tr><td colSpan={11}>No interview records match this filter.</td></tr>}
           </tbody>
         </table>
+      </div>
+
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 4px", fontSize: 13, color: "var(--text-dim)" }}>
+        <span>Page {safePage} of {totalPages} ({sorted.length} total)</span>
+        <div style={{ display: "flex", gap: 8 }}>
+          <button type="button" onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={safePage <= 1}>Prev</button>
+          <button type="button" onClick={() => setPage((p) => Math.min(totalPages, p + 1))} disabled={safePage >= totalPages}>Next</button>
+        </div>
       </div>
 
       {editing && (
@@ -172,6 +211,10 @@ export default function InterviewsTable({ rows }: { rows: Row[] }) {
                 <div>
                   <label>Position</label>
                   <input value={editing.position} disabled style={inputStyle} />
+                </div>
+                <div>
+                  <label>Source</label>
+                  <input value={editing.source} disabled style={inputStyle} />
                 </div>
                 <div>
                   <label>Round</label>
