@@ -8,11 +8,12 @@ export default async function DailyInterviewPage() {
   const supabase = createClient();
   const today = new Date().toISOString().slice(0, 10);
 
-  const [{ data: interviews }, { data: applications }, { data: walkins }, { data: allInterviews }] = await Promise.all([
+  const [{ data: interviews }, { data: applications }, { data: walkins }, { data: allInterviews }, { data: managers }] = await Promise.all([
     supabase.from("interview_entries").select("*").eq("interview_date", today).order("created_at", { ascending: false }),
     supabase.from("job_applications").select("*, job_openings(title)"),
     supabase.from("walkin_candidates").select("id, name, email, position_applied, source").neq("queue_status", "done"),
     supabase.from("interview_entries").select("*"),
+    supabase.from("people").select("id, full_name, email").eq("role", "manager").eq("status", "active").order("full_name"),
   ]);
 
   const interviewerIds = Array.from(new Set((interviews ?? []).map((i) => i.interviewer_id).filter(Boolean)));
@@ -115,6 +116,7 @@ export default async function DailyInterviewPage() {
           applications={taggedApplications}
           walkins={taggedWalkins}
           history={taggedHistory}
+          managers={managers ?? []}
         />
       </header>
 

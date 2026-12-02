@@ -114,8 +114,6 @@ export default function LogInterviewForm({
     return groups;
   }, [visibleOptions]);
 
-  const selectedManager = managers.find((m) => m.id === managerId) ?? null;
-
   function handleClose() {
     setOpen(false);
     setError(null);
@@ -150,12 +148,19 @@ export default function LogInterviewForm({
     }
     const formData = new FormData(e.currentTarget);
     formData.set("application_id", selectedValue);
-    if (outcome === "passed" && selectedManager) {
-      formData.set("manager_id", selectedManager.id);
-      formData.set("manager_name", selectedManager.full_name);
-      formData.set("manager_email", selectedManager.email);
-      formData.set("next_round_date", nextRoundDate);
+
+    if (outcome === "passed" && managerId) {
+      const m = managers.find((mm) => mm.id === managerId);
+      if (m) {
+        formData.set("manager_id", m.id);
+        formData.set("manager_name", m.full_name);
+        formData.set("manager_email", m.email);
+      }
+      if (nextRoundDate) {
+        formData.set("next_round_date", nextRoundDate);
+      }
     }
+
     setError(null);
     startTransition(async () => {
       try {
@@ -173,75 +178,101 @@ export default function LogInterviewForm({
         type="button"
         onClick={() => setOpen((v) => !v)}
         style={{
-          listStyle: "none", cursor: "pointer",
-          background: "linear-gradient(135deg, var(--accent-mid), var(--accent))",
-          color: "#fff", border: "1px solid var(--accent)", borderRadius: 7,
-          padding: "10px 16px", fontSize: 13, fontWeight: 600, display: "inline-block",
+          background: "linear-gradient(135deg, #6D89F4, #8F6DF4)",
+          color: "#fff",
+          border: "none",
+          borderRadius: 8,
+          padding: "8px 14px",
+          fontWeight: 600,
+          cursor: "pointer",
         }}
       >
         + Log interview
       </button>
 
       {open && (
-        <div className="card" style={{
-          position: "absolute", right: 0, top: "calc(100% + 8px)", width: 360, zIndex: 10,
-        }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
-            <strong style={{ fontSize: 14 }}>Log interview</strong>
+        <div
+          className="card"
+          style={{
+            position: "absolute",
+            right: 0,
+            top: "calc(100% + 8px)",
+            width: 360,
+            zIndex: 10,
+            maxHeight: "80vh",
+            overflowY: "auto",
+          }}
+        >
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
+            <h4 style={{ margin: 0 }}>Log interview</h4>
             <button
               type="button"
               onClick={handleClose}
-              style={{
-                background: "transparent", border: "1px solid var(--border, #444)",
-                color: "var(--text-dim)", borderRadius: 6, padding: "4px 10px", fontSize: 12, cursor: "pointer",
-              }}
+              style={{ background: "none", border: "none", color: "var(--text-dim)", cursor: "pointer", fontSize: 13 }}
             >
               ← Back
             </button>
           </div>
 
           <form ref={formRef} onSubmit={handleSubmit}>
-            <label>Application</label>
+            <label style={{ fontSize: 12, color: "var(--text-dim)" }}>Application</label>
             <div style={{ position: "relative" }}>
               <input
                 type="text"
                 placeholder={hasOptions ? "Search by name or email…" : "No candidates yet"}
                 value={comboOpen ? query : selectedLabel}
                 disabled={!hasOptions}
-                onFocus={() => { setComboOpen(true); setQuery(""); }}
-                onChange={(e) => { setQuery(e.target.value); setComboOpen(true); }}
-                onBlur={() => { setTimeout(() => setComboOpen(false), 150); }}
-                style={{ width: "100%" }}
+                onFocus={() => {
+                  setComboOpen(true);
+                  setQuery("");
+                }}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setComboOpen(true);
+                }}
+                onBlur={() => {
+                  setTimeout(() => setComboOpen(false), 150);
+                }}
+                style={{ width: "100%", marginBottom: 10 }}
               />
               {comboOpen && hasOptions && (
                 <div
                   style={{
-                    position: "absolute", left: 0, right: 0, top: "calc(100% + 2px)",
-                    maxHeight: 220, overflowY: "auto", background: "var(--bg-card, #1c1c24)",
-                    border: "1px solid var(--border, #444)", borderRadius: 6, zIndex: 20,
+                    position: "absolute",
+                    left: 0,
+                    right: 0,
+                    top: "calc(100% + 2px)",
+                    maxHeight: 220,
+                    overflowY: "auto",
+                    background: "var(--card-bg, #232329)",
+                    border: "1px solid var(--border, #35353F)",
+                    borderRadius: 8,
+                    zIndex: 20,
+                    padding: 4,
                   }}
                 >
-                  {Object.keys(groupedVisible).length === 0 && (
-                    <div style={{ padding: "8px 10px", fontSize: 12, color: "var(--text-dim)" }}>
-                      No matches.
-                    </div>
+                  {visibleOptions.length === 0 && (
+                    <div style={{ padding: 8, fontSize: 12, color: "var(--text-dim)" }}>No matches.</div>
                   )}
-                  {!query && (
-                    <div style={{ padding: "6px 10px", fontSize: 11, color: "var(--text-dim)" }}>
+                  {!query.trim() && (
+                    <div style={{ padding: "4px 8px", fontSize: 11, color: "var(--text-dim)" }}>
                       Type a name to search past interview history too.
                     </div>
                   )}
                   {Object.entries(groupedVisible).map(([group, opts]) => (
                     <div key={group}>
-                      <div style={{ padding: "4px 10px", fontSize: 11, fontWeight: 700, color: "var(--text-dim)" }}>
+                      <div style={{ padding: "4px 8px", fontSize: 10, textTransform: "uppercase", color: "var(--text-dim)" }}>
                         {group}
                       </div>
                       {opts.map((o) => (
                         <div
                           key={o.value}
-                          onMouseDown={(e) => { e.preventDefault(); selectOption(o); }}
-                          style={{ padding: "6px 10px", fontSize: 13, cursor: "pointer" }}
-                          onMouseEnter={(e) => (e.currentTarget.style.background = "var(--accent-mid)")}
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            selectOption(o);
+                          }}
+                          style={{ padding: "6px 8px", fontSize: 13, cursor: "pointer", borderRadius: 6 }}
+                          onMouseEnter={(e) => (e.currentTarget.style.background = "var(--hover, #2B2B33)")}
                           onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
                         >
                           {o.label}
@@ -253,82 +284,109 @@ export default function LogInterviewForm({
               )}
             </div>
 
-            <label>Role</label>
+            <label style={{ fontSize: 12, color: "var(--text-dim)" }}>Role</label>
             <input
               name="role"
               placeholder="e.g. Data Analyst"
               value={role}
               onChange={(e) => setRole(e.target.value)}
+              style={{ width: "100%", marginBottom: 10 }}
             />
 
-            <label>Source / Referral</label>
+            <label style={{ fontSize: 12, color: "var(--text-dim)" }}>Source / Referral</label>
             <input
               name="source"
               placeholder="e.g. Walk-in, Referral, Naukri"
               value={source}
               onChange={(e) => setSource(e.target.value)}
+              style={{ width: "100%", marginBottom: 10 }}
             />
 
-            <label>Interviewer name</label>
-            <input name="interviewer_name" placeholder="Who is conducting this round" />
-            <label>Round</label>
-            <input name="round" type="number" min={1} defaultValue={1} />
-            <label>Interview date</label>
+            <label style={{ fontSize: 12, color: "var(--text-dim)" }}>Interviewer name</label>
+            <input name="interviewer_name" placeholder="Who is conducting this round" style={{ width: "100%", marginBottom: 10 }} />
+
+            <label style={{ fontSize: 12, color: "var(--text-dim)" }}>Round</label>
+            <input name="round" type="number" min={1} defaultValue={1} style={{ width: "100%", marginBottom: 10 }} />
+
+            <label style={{ fontSize: 12, color: "var(--text-dim)" }}>Interview date</label>
             <input
               name="interview_date"
               type="date"
               required
               value={interviewDate}
               onChange={(e) => setInterviewDate(e.target.value)}
+              style={{ width: "100%", marginBottom: 10 }}
             />
-            <label>Outcome</label>
-            <select name="outcome" value={outcome} onChange={(e) => setOutcome(e.target.value)}>
+
+            <label style={{ fontSize: 12, color: "var(--text-dim)" }}>Outcome</label>
+            <select
+              name="outcome"
+              value={outcome}
+              onChange={(e) => setOutcome(e.target.value)}
+              style={{ width: "100%", marginBottom: 10 }}
+            >
               <option value="pending">Pending</option>
               <option value="passed">Selected</option>
               <option value="rejected">Rejected</option>
             </select>
 
             {outcome === "passed" && (
-              <div style={{ border: "1px dashed var(--border, #444)", borderRadius: 6, padding: 10, marginBottom: 10 }}>
-                <p style={{ fontSize: 12, color: "var(--text-dim)", marginTop: 0, marginBottom: 8 }}>
-                  This candidate will be queued for round {"{round + 1}"}. Pick a manager to run it — they'll get an email to confirm.
-                </p>
-                <label>Manager for next round</label>
-                <select value={managerId} onChange={(e) => setManagerId(e.target.value)}>
-                  <option value="">No manager / decide later</option>
+              <div
+                style={{
+                  border: "1px dashed var(--border, #6D89F4)",
+                  borderRadius: 8,
+                  padding: 10,
+                  marginBottom: 10,
+                }}
+              >
+                <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 6 }}>
+                  Assign a manager for the next round
+                </div>
+
+                <label style={{ fontSize: 12, color: "var(--text-dim)" }}>Manager for next round</label>
+                <select
+                  value={managerId}
+                  onChange={(e) => setManagerId(e.target.value)}
+                  style={{ width: "100%", marginBottom: 10 }}
+                >
+                  <option value="">— Select a manager —</option>
                   {managers.map((m) => (
-                    <option key={m.id} value={m.id}>{m.full_name} — {m.email}</option>
+                    <option key={m.id} value={m.id}>
+                      {m.full_name} ({m.email})
+                    </option>
                   ))}
                 </select>
-                <label>Proposed next-round date</label>
+                {managers.length === 0 && (
+                  <p style={{ fontSize: 11, color: "var(--text-dim)", marginTop: -6, marginBottom: 10 }}>
+                    No managers found. Add people with role &quot;manager&quot; in the People page.
+                  </p>
+                )}
+
+                <label style={{ fontSize: 12, color: "var(--text-dim)" }}>Proposed next-round date</label>
                 <input
                   type="date"
                   value={nextRoundDate}
                   onChange={(e) => setNextRoundDate(e.target.value)}
+                  style={{ width: "100%" }}
                 />
+                {managerId && (
+                  <p style={{ fontSize: 11, color: "var(--text-dim)", marginTop: 6, marginBottom: 0 }}>
+                    An email will be sent to the manager asking them to confirm this slot.
+                  </p>
+                )}
               </div>
             )}
 
-            <label>Feedback</label>
-            <textarea name="feedback" rows={3}></textarea>
+            <label style={{ fontSize: 12, color: "var(--text-dim)" }}>Feedback</label>
+            <textarea name="feedback" rows={3} style={{ width: "100%", marginBottom: 10 }}></textarea>
 
-            {error && (
-              <p style={{ color: "#e2493d", fontSize: 12, marginTop: 8 }}>{error}</p>
-            )}
+            {error && <p style={{ color: "#e2493d", fontSize: 12, marginTop: 8 }}>{error}</p>}
 
             <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
               <button type="submit" disabled={isPending || !hasOptions}>
                 {isPending ? "Saving..." : "Save"}
               </button>
-              <button
-                type="button"
-                onClick={handleClose}
-                disabled={isPending}
-                style={{
-                  background: "transparent", border: "1px solid var(--border, #444)",
-                  color: "var(--text-dim)",
-                }}
-              >
+              <button type="button" onClick={handleClose} disabled={isPending}>
                 Cancel
               </button>
             </div>
