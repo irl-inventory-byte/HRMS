@@ -99,10 +99,18 @@ export default function LogInterviewForm({
 
   const visibleOptions = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) {
-      return allOptions.filter((o) => o.group !== "Past interview history").slice(0, 50);
+    const pool = q
+      ? allOptions.filter((o) => o.label.toLowerCase().includes(q))
+      : allOptions.filter((o) => o.group !== "Past interview history");
+
+    const perGroupCap = 50;
+    const counts: Record<string, number> = {};
+    const result: CandidateOption[] = [];
+    for (const o of pool) {
+      counts[o.group] = (counts[o.group] ?? 0) + 1;
+      if (counts[o.group] <= perGroupCap) result.push(o);
     }
-    return allOptions.filter((o) => o.label.toLowerCase().includes(q)).slice(0, 50);
+    return result;
   }, [allOptions, query]);
 
   const groupedVisible = useMemo(() => {
