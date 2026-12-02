@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState, useTransition } from "react";
+import { useToast } from "@/components/Toast";
 
 type Application = {
   id: string;
@@ -51,6 +52,7 @@ export default function LogInterviewForm({
   history?: HistoryCandidate[];
   managers?: Manager[];
 }) {
+  const { showToast } = useToast();
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -173,9 +175,12 @@ export default function LogInterviewForm({
     startTransition(async () => {
       try {
         await recordInterview(formData);
+        showToast("Interview logged successfully.");
         handleClose();
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to save interview.");
+        const msg = err instanceof Error ? err.message : "Failed to save interview.";
+        setError(msg);
+        showToast(msg, "error");
       }
     });
   }
