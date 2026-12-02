@@ -65,7 +65,7 @@ export default async function InterviewsPage() {
       feedback: i.feedback,
       rejectionCount: rejectionCounts.get(i.candidate_email) ?? 0,
       cooldown,
-      source: i.application_id ? "Job application" : (i.source || "Walk-in"),
+      source: i.source || (i.application_id ? "Job application" : "Walk-in"),
     };
   });
 
@@ -102,11 +102,22 @@ export default async function InterviewsPage() {
     name: `${flagLabel(h.email)}${h.name}`,
   }));
 
-  const total = rows.length;
+  // Walk-in candidates who have checked in but have no interview_entries row
+  // yet (i.e. not interviewed at all) — these aren't in `rows`, so count
+  // them separately and fold them into the tiles as "awaiting interview".
+  const interviewedEmails = new Set((interviews ?? []).map((i) => (i.candidate_email ?? "").toLowerCase()));
+  const awaitingWalkins = (walkins ?? []).filter(
+    (w) => !interviewedEmails.has((w.email ?? "").toLowerCase())
+  );
+  const awaitingCount = awaitingWalkins.length;
+
+  const total = rows.length + awaitingCount;
   const passed = rows.filter((r) => r.outcome === "passed").length;
   const rejected = rows.filter((r) => r.outcome === "rejected").length;
-  const pending = rows.filter((r) => r.outcome === "pending").length;
-  const fromWalkIn = rows.filter((r) => r.source === "Walk-in").length;
+  // "Pending" = logged interviews with no outcome yet, plus walk-ins that
+  // haven't been interviewed at all yet.
+  const pending = rows.filter((r) => r.outcome === "pending").length + awaitingCount;
+  const fromWalkIn = rows.filter((r) => r.source === "Walk-in").length + awaitingCount;
 
   return (
     <>
