@@ -1,137 +1,258 @@
-import { createClient } from "@/lib/supabase/server";
-import { recordInterview } from "./actions";
-import { getExitCooldownMap } from "@/lib/exit-cooldown";
-import InterviewsTable from "./InterviewsTable";
-import LogInterviewForm from "./LogInterviewForm";
+"use client";
 
-export default async function InterviewsPage() {
-  const supabase = createClient();
+import { useMemo, useState, useTransition } from "react";
+import { updateInterviewOutcome } from "./actions";
 
-  const [{ data: applications }, { data: interviews }, { data: walkins }, { data: managers }] = await Promise.all([
-    supabase.from("job_applications").select("*, job_openings(title)"),
-    supabase.from("interview_entries").select("*").order("interview_date", { ascending: false }),
-    supabase.from("walkin_candidates").select("id, name, email, position_applied").neq("queue_status", "done"),
-    supabase.from("people").select("id, full_name, email").eq("role", "manager").eq("status", "active").order("full_name"),
-  ]);
+type Row = {
+  id: string; candidate_name: string; candidate_email: string; candidate_phone: string | null;
+  position: string; round: number; interview_date: string; interviewer: string;
+  outcome: string; feedback: string | null; rejectionCount: number;
+  cooldown?: { name: string; exit_date: string; daysLeft: number } | null;
+};
 
-  const interviewerIds = Array.from(new Set((interviews ?? []).map((i) => i.interviewer_id).filter(Boolean)));
-  const [{ data: interviewerProfiles }, { data: allowedUsers }] = await Promise.all([
-    interviewerIds.length
-      ? supabase.from("profiles").select("id, email").in("id", interviewerIds)
-      : Promise.resolve({ data: [] as { id: string; email: string }[] }),
-    supabase.from("allowed_users").select("email, full_name"),
-  ]);
+const PAGE_SIZE = 25;
 
-  const nameByEmail = new Map((allowedUsers ?? []).map((u) => [(u.email ?? "").toLowerCase(), u.full_name]));
-  const emailById = new Map((interviewerProfiles ?? []).map((p) => [p.id, p.email]));
+export default function InterviewsTable({ rows }: { rows: Row[] }) {
+  const [query, setQuery] = useState("");
+  const [outcome, setOutcome] = useState("all");
+  const [dateFilter, setDateFilter] = useState("");
+  const [page, setPage] = useState(1);
+  const [editing, setEditing] = useState<Row | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [isPending, startTransition] = useTransition();
 
-  function interviewerDisplay(interviewerId: string | null, typedName: string | null) {
-    if (typedName && typedName.trim()) return typedName.trim();
-    const email = interviewerId ? emailById.get(interviewerId) : null;
-    if (!email) return "—";
-    const fullName = nameByEmail.get(email.toLowerCase());
-    return fullName || email;
+  const todayStr = new Date().toISOString().slice(0, 10);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return rows.filter((r) => {
+      if (outcome !== "all" && r.outcome !== outcome) return false;
+      if (dateFilter && r.interview_date !== dateFilter) return false;
+      if (q && !(r.candidate_name + " " + r.candidate_email + " " + r.position).toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [rows, query, outcome, dateFilter]);
+
+  const sorted = useMemo(() => {
+    return [...filtered].sort((a, b) => {
+      if (!a.interview_date && !b.interview_date) return 0;
+      if (!a.interview_date) return 1;
+      if (!b.interview_date) return -1;
+      return a.interview_date.localeCompare(b.interview_date);
+    });
+  }, [filtered]);
+
+  const totalPages = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const paginated = useMemo(
+    () => sorted.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE),
+    [sorted, safePage]
+  );
+
+  function updateFilter(fn: () => void) {
+    fn();
+    setPage(1);
   }
 
-  const appById = new Map((applications ?? []).map((a) => [a.id, a]));
-
-  const rejectionCounts = new Map<string, number>();
-  for (const i of interviews ?? []) {
-    if (i.outcome === "rejected") {
-      rejectionCounts.set(i.candidate_email, (rejectionCounts.get(i.candidate_email) ?? 0) + 1);
-    }
+  function openEdit(r: Row) {
+    setEditing(r);
+    setError(null);
   }
 
-  const allEmails = [
-    ...(applications ?? []).map((a) => a.candidate_email),
-    ...(walkins ?? []).map((w) => w.email),
-    ...(interviews ?? []).map((i) => i.candidate_email),
-  ];
-  const cooldownMap = await getExitCooldownMap(allEmails);
-
-  const rows = (interviews ?? []).map((i) => {
-    const app = i.application_id ? appById.get(i.application_id) : null;
-    const cooldown = cooldownMap.get((i.candidate_email ?? "").toLowerCase()) ?? null;
-    return {
-      id: i.id,
-      candidate_name: app?.candidate_name ?? i.candidate_name ?? "Walk-in",
-      candidate_email: i.candidate_email,
-      candidate_phone: app?.candidate_phone ?? i.candidate_phone ?? null,
-      position: app?.job_openings?.title ?? i.position_label ?? "—",
-      round: i.round,
-      interview_date: i.interview_date,
-      interviewer: interviewerDisplay(i.interviewer_id, i.interviewer_name),
-      outcome: i.outcome,
-      feedback: i.feedback,
-      rejectionCount: rejectionCounts.get(i.candidate_email) ?? 0,
-      cooldown,
-    };
-  });
-
-  const historyMap = new Map<string, { email: string; name: string; position: string; round: number }>();
-  for (const i of interviews ?? []) {
-    if (!i.candidate_email) continue;
-    const app = i.application_id ? appById.get(i.application_id) : null;
-    const name = app?.candidate_name ?? i.candidate_name ?? i.candidate_email;
-    const position = app?.job_openings?.title ?? i.position_label ?? "";
-    const roundNum = i.round ?? 1;
-    const existing = historyMap.get(i.candidate_email);
-    if (!existing || roundNum >= existing.round) {
-      historyMap.set(i.candidate_email, { email: i.candidate_email, name, position, round: roundNum });
-    }
+  function handleSave(fd: FormData) {
+    setError(null);
+    startTransition(async () => {
+      try {
+        await updateInterviewOutcome(fd);
+        setEditing(null);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Failed to save interview.");
+      }
+    });
   }
-  const history = Array.from(historyMap.values()).sort((a, b) => a.name.localeCompare(b.name));
 
-  const flagLabel = (email: string | null | undefined) =>
-    email && cooldownMap.has(email.toLowerCase()) ? "⚠ EXIT COOLDOWN — " : "";
-
-  const taggedApplications = (applications ?? []).map((a) => ({
-    id: a.id,
-    candidate_name: `${flagLabel(a.candidate_email)}${a.candidate_name}`,
-    candidate_email: a.candidate_email,
-  }));
-  const taggedWalkins = (walkins ?? []).map((w) => ({
-    id: w.id,
-    name: `${flagLabel(w.email)}${w.name}`,
-    email: w.email,
-    position_applied: w.position_applied,
-  }));
-  const taggedHistory = history.map((h) => ({
-    ...h,
-    name: `${flagLabel(h.email)}${h.name}`,
-  }));
-
-  const total = rows.length;
-  const passed = rows.filter((r) => r.outcome === "passed").length;
-  const rejected = rows.filter((r) => r.outcome === "rejected").length;
-  const pending = rows.filter((r) => r.outcome === "pending").length;
+  const inputStyle = { width: "100%" };
 
   return (
     <>
-      <header className="top" style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
-        <div>
-          <h1>Interviews</h1>
-          <p style={{ color: "var(--text-dim)", fontSize: 13, marginTop: 4 }}>
-            Full interview history across all candidates.
-          </p>
-        </div>
-        <LogInterviewForm
-          recordInterview={recordInterview}
-          applications={taggedApplications}
-          walkins={taggedWalkins}
-          history={taggedHistory}
-          managers={managers ?? []}
+      <div style={{ display: "flex", gap: 12, margin: "16px 0", alignItems: "center", flexWrap: "wrap" }}>
+        <input
+          placeholder="Search candidate, position, email..."
+          value={query}
+          onChange={(e) => updateFilter(() => setQuery(e.target.value))}
+          style={{ flex: 1, minWidth: 220 }}
         />
-      </header>
-
-      <div className="tiles">
-        <div className="tile"><div className="tile-value">{total}</div><div className="tile-label">Total interviews</div></div>
-        <div className="tile" style={{ borderTop: "3px solid #2ecc71" }}><div className="tile-value">{passed}</div><div className="tile-label">Selected</div></div>
-        <div className="tile" style={{ borderTop: "3px solid #e2493d" }}><div className="tile-value">{rejected}</div><div className="tile-label">Rejected</div></div>
-        <div className="tile" style={{ borderTop: "3px solid #e2a33d" }}><div className="tile-value">{pending}</div><div className="tile-label">Pending</div></div>
+        <select value={outcome} onChange={(e) => updateFilter(() => setOutcome(e.target.value))}>
+          <option value="all">All outcomes</option>
+          <option value="pending">Pending</option>
+          <option value="passed">Selected</option>
+          <option value="rejected">Rejected</option>
+        </select>
+        <label style={{ margin: 0, fontSize: 13, whiteSpace: "nowrap" }}>Date</label>
+        <input type="date" value={dateFilter} onChange={(e) => updateFilter(() => setDateFilter(e.target.value))} />
+        {dateFilter && <button type="button" onClick={() => updateFilter(() => setDateFilter(""))}>Clear</button>}
+        <span style={{ color: "var(--text-dim)", fontSize: 13, whiteSpace: "nowrap" }}>{sorted.length} of {rows.length} shown</span>
       </div>
 
-      <InterviewsTable rows={rows} />
+      <div className="tablecard" style={{ overflowX: "auto" }}>
+        <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
+          <colgroup>
+            <col style={{ width: "16%" }} />
+            <col style={{ width: "16%" }} />
+            <col style={{ width: "9%" }} />
+            <col style={{ width: "10%" }} />
+            <col style={{ width: "6%" }} />
+            <col style={{ width: "11%" }} />
+            <col style={{ width: "7%" }} />
+            <col style={{ width: "10%" }} />
+            <col style={{ width: "10%" }} />
+            <col style={{ width: "6%" }} />
+          </colgroup>
+          <thead>
+            <tr>
+              <th>Candidate</th><th>Email</th><th>Position</th><th>Interview Date</th>
+              <th>Round</th><th>Interviewer</th><th>Outcome</th><th>History</th>
+              <th>Feedback</th><th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {paginated.map((r) => (
+              <tr key={r.id}>
+                <td style={{ wordBreak: "break-word" }}>
+                  <strong>{r.candidate_name}</strong>
+                  {r.cooldown && (
+                    <span
+                      className="badge"
+                      title={`Exited ${r.cooldown.exit_date}`}
+                      style={{ display: "inline-block", marginLeft: 6, color: "var(--crit)", fontSize: 10 }}
+                    >
+                      ⚠ cooldown {r.cooldown.daysLeft}d
+                    </span>
+                  )}
+                </td>
+                <td style={{ wordBreak: "break-word", fontSize: 12 }}>{r.candidate_email}</td>
+                <td style={{ wordBreak: "break-word" }}>{r.position}</td>
+                <td style={{ whiteSpace: "nowrap" }}>
+                  {r.interview_date ?? "—"}
+                  {r.interview_date === todayStr && <span className="badge" style={{ marginLeft: 4, fontSize: 10 }}>Today</span>}
+                </td>
+                <td>{r.round}</td>
+                <td style={{ wordBreak: "break-word" }}>{r.interviewer}</td>
+                <td>
+                  <span className="badge">
+                    {r.outcome === "passed" ? "Selected" : r.outcome === "rejected" ? "Rejected" : "Pending"}
+                  </span>
+                </td>
+                <td>
+                  {r.rejectionCount >= 2 ? (
+                    <span className="badge" style={{ color: "var(--crit)", background: "var(--crit-bg)", fontSize: 10 }}>
+                      {r.rejectionCount} rej.
+                    </span>
+                  ) : "—"}
+                </td>
+                <td style={{ wordBreak: "break-word", fontSize: 12 }}>{r.feedback ?? "—"}</td>
+                <td><button onClick={() => openEdit(r)}>Update</button></td>
+              </tr>
+            ))}
+            {paginated.length === 0 && <tr><td colSpan={10}>No interview records match this filter.</td></tr>}
+          </tbody>
+        </table>
+      </div>
+
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 4px", fontSize: 13, color: "var(--text-dim)" }}>
+        <span>Page {safePage} of {totalPages} ({sorted.length} total)</span>
+        <div style={{ display: "flex", gap: 8 }}>
+          <button type="button" onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={safePage <= 1}>Prev</button>
+          <button type="button" onClick={() => setPage((p) => Math.min(totalPages, p + 1))} disabled={safePage >= totalPages}>Next</button>
+        </div>
+      </div>
+
+      {editing && (
+        <div
+          style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 50 }}
+          onClick={() => !isPending && setEditing(null)}
+        >
+          <div className="card" style={{ width: 560, maxHeight: "85vh", overflowY: "auto" }} onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 4 }}>
+              <h3 style={{ margin: 0 }}>Update Interview Record</h3>
+              <button type="button" onClick={() => setEditing(null)} style={{ background: "transparent", border: "none", fontSize: 18, cursor: "pointer", color: "var(--text-dim)" }}>×</button>
+            </div>
+            <p style={{ color: "var(--text-dim)", fontSize: 13, marginTop: 4, marginBottom: 16 }}>
+              Candidates are matched by email across interview rounds. If this candidate has an earlier rejection on file, you&apos;ll see a warning before saving.
+            </p>
+
+            <form action={handleSave}>
+              <input type="hidden" name="id" value={editing.id} />
+
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+                <div>
+                  <label>Candidate name</label>
+                  <input value={editing.candidate_name} disabled style={inputStyle} />
+                </div>
+                <div>
+                  <label>Candidate email</label>
+                  <input value={editing.candidate_email} disabled style={inputStyle} />
+                </div>
+                <div>
+                  <label>Phone</label>
+                  <input value={editing.candidate_phone ?? "—"} disabled style={inputStyle} />
+                </div>
+                <div>
+                  <label>Position</label>
+                  <input value={editing.position} disabled style={inputStyle} />
+                </div>
+                <div>
+                  <label>Round</label>
+                  <input name="round" type="number" min={1} defaultValue={editing.round} style={inputStyle} />
+                </div>
+                <div>
+                  <label>Interview date</label>
+                  <input name="interview_date" type="date" defaultValue={editing.interview_date} style={inputStyle} />
+                </div>
+                <div>
+                  <label>Interviewer</label>
+                  <input value={editing.interviewer} disabled style={inputStyle} />
+                </div>
+                <div>
+                  <label>Prior rounds on file</label>
+                  <input value={`${editing.rejectionCount} rejection(s) on file`} disabled style={inputStyle} />
+                </div>
+              </div>
+
+              <div style={{ marginTop: 12 }}>
+                <label>Outcome</label>
+                <select name="outcome" defaultValue={editing.outcome} style={inputStyle}>
+                  <option value="pending">Pending</option>
+                  <option value="passed">Selected</option>
+                  <option value="rejected">Rejected</option>
+                </select>
+              </div>
+
+              <div style={{ marginTop: 12 }}>
+                <label>Feedback</label>
+                <textarea name="feedback" rows={3} defaultValue={editing.feedback ?? ""} style={inputStyle}></textarea>
+              </div>
+
+              {editing.rejectionCount >= 2 && (
+                <p style={{ color: "var(--crit)", fontSize: 13, marginTop: 10 }}>
+                  ⚠ This candidate already has {editing.rejectionCount} prior rejection(s) on file.
+                </p>
+              )}
+              {editing.cooldown && (
+                <p style={{ color: "var(--crit)", fontSize: 13, marginTop: 10 }}>
+                  ⚠ This candidate exited the company on {editing.cooldown.exit_date} and is not eligible to rejoin for {editing.cooldown.daysLeft} more day(s).
+                </p>
+              )}
+              {error && <p style={{ color: "var(--crit)", fontSize: 13, marginTop: 10 }}>{error}</p>}
+
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 16 }}>
+                <button type="button" onClick={() => setEditing(null)} disabled={isPending}>Cancel</button>
+                <button type="submit" disabled={isPending}>{isPending ? "Saving..." : "Save changes"}</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </>
   );
 }

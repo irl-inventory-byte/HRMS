@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useMemo, useState, useTransition } from "react";
 import { updateAssignedInterview } from "./actions";
 
 type Row = {
@@ -14,11 +14,21 @@ type Row = {
   feedback: string | null;
 };
 
+const PAGE_SIZE = 25;
+
 export default function MyInterviewsTable({ rows, managerName }: { rows: Row[]; managerName: string }) {
+  const [page, setPage] = useState(1);
   const [editing, setEditing] = useState<Row | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const todayStr = new Date().toISOString().slice(0, 10);
+
+  const totalPages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const paginated = useMemo(
+    () => rows.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE),
+    [rows, safePage]
+  );
 
   function handleSave(fd: FormData) {
     setError(null);
@@ -48,7 +58,7 @@ export default function MyInterviewsTable({ rows, managerName }: { rows: Row[]; 
             </tr>
           </thead>
           <tbody>
-            {rows.map((r) => (
+            {paginated.map((r) => (
               <tr key={r.id}>
                 <td><strong>{r.candidate_name}</strong></td>
                 <td>{r.position}</td>
@@ -63,9 +73,17 @@ export default function MyInterviewsTable({ rows, managerName }: { rows: Row[]; 
                 <td><button onClick={() => { setEditing(r); setError(null); }}>Update</button></td>
               </tr>
             ))}
-            {rows.length === 0 && <tr><td colSpan={7}>No interviews assigned to you yet.</td></tr>}
+            {paginated.length === 0 && <tr><td colSpan={7}>No interviews assigned to you yet.</td></tr>}
           </tbody>
         </table>
+      </div>
+
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 4px", fontSize: 13, color: "var(--text-dim)" }}>
+        <span>Page {safePage} of {totalPages} ({rows.length} total)</span>
+        <div style={{ display: "flex", gap: 8 }}>
+          <button type="button" onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={safePage <= 1}>Prev</button>
+          <button type="button" onClick={() => setPage((p) => Math.min(totalPages, p + 1))} disabled={safePage >= totalPages}>Next</button>
+        </div>
       </div>
 
       {editing && (
