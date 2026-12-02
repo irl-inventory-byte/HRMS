@@ -7,10 +7,11 @@ import LogInterviewForm from "./LogInterviewForm";
 export default async function InterviewsPage() {
   const supabase = createClient();
 
-  const [{ data: applications }, { data: interviews }, { data: walkins }] = await Promise.all([
+  const [{ data: applications }, { data: interviews }, { data: walkins }, { data: managers }] = await Promise.all([
     supabase.from("job_applications").select("*, job_openings(title)"),
     supabase.from("interview_entries").select("*").order("interview_date", { ascending: false }),
-    supabase.from("walkin_candidates").select("id, name, email, position_applied").neq("queue_status", "done"),
+    supabase.from("walkin_candidates").select("id, name, email, position_applied, source").neq("queue_status", "done"),
+    supabase.from("people").select("id, full_name, email").eq("role", "manager").eq("status", "active").order("full_name"),
   ]);
 
   const interviewerIds = Array.from(new Set((interviews ?? []).map((i) => i.interviewer_id).filter(Boolean)));
@@ -67,16 +68,17 @@ export default async function InterviewsPage() {
     };
   });
 
-  const historyMap = new Map<string, { email: string; name: string; position: string; round: number }>();
+  const historyMap = new Map<string, { email: string; name: string; position: string; source: string; round: number }>();
   for (const i of interviews ?? []) {
     if (!i.candidate_email) continue;
     const app = i.application_id ? appById.get(i.application_id) : null;
     const name = app?.candidate_name ?? i.candidate_name ?? i.candidate_email;
     const position = app?.job_openings?.title ?? i.position_label ?? "";
+    const source = i.source ?? "";
     const roundNum = i.round ?? 1;
     const existing = historyMap.get(i.candidate_email);
     if (!existing || roundNum >= existing.round) {
-      historyMap.set(i.candidate_email, { email: i.candidate_email, name, position, round: roundNum });
+      historyMap.set(i.candidate_email, { email: i.candidate_email, name, position, source, round: roundNum });
     }
   }
   const history = Array.from(historyMap.values()).sort((a, b) => a.name.localeCompare(b.name));
@@ -88,12 +90,14 @@ export default async function InterviewsPage() {
     id: a.id,
     candidate_name: `${flagLabel(a.candidate_email)}${a.candidate_name}`,
     candidate_email: a.candidate_email,
+    position: a.job_openings?.title ?? "",
   }));
   const taggedWalkins = (walkins ?? []).map((w) => ({
     id: w.id,
     name: `${flagLabel(w.email)}${w.name}`,
     email: w.email,
     position_applied: w.position_applied,
+    source: w.source ?? "",
   }));
   const taggedHistory = history.map((h) => ({
     ...h,
@@ -119,6 +123,7 @@ export default async function InterviewsPage() {
           applications={taggedApplications}
           walkins={taggedWalkins}
           history={taggedHistory}
+          managers={managers ?? []}
         />
       </header>
 

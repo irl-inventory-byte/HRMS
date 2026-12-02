@@ -7,19 +7,16 @@ type Person = { id: string; full_name: string; role: string | null; city: string
 
 export default function PeopleTable({ people }: { people: Person[] }) {
   const [role, setRole] = useState("all");
-  const [city, setCity] = useState("all");
   const [isPending, startTransition] = useTransition();
 
   const roles = useMemo(() => Array.from(new Set(people.map((p) => p.role).filter(Boolean))), [people]);
-  const cities = useMemo(() => Array.from(new Set(people.map((p) => p.city).filter(Boolean))), [people]);
 
   const filtered = useMemo(() => {
     return people.filter((p) => {
       if (role !== "all" && p.role !== role) return false;
-      if (city !== "all" && p.city !== city) return false;
       return true;
     });
-  }, [people, role, city]);
+  }, [people, role]);
 
   return (
     <>
@@ -31,13 +28,6 @@ export default function PeopleTable({ people }: { people: Person[] }) {
             <select value={role} onChange={(e) => setRole(e.target.value)}>
               <option value="all">All roles</option>
               {roles.map((r) => <option key={r} value={r!}>{r}</option>)}
-            </select>
-          </div>
-          <div>
-            <label>City</label>
-            <select value={city} onChange={(e) => setCity(e.target.value)}>
-              <option value="all">All cities</option>
-              {cities.map((c) => <option key={c} value={c!}>{c}</option>)}
             </select>
           </div>
         </div>

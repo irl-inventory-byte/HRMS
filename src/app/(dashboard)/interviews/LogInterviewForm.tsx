@@ -24,6 +24,12 @@ type HistoryCandidate = {
   source?: string;
 };
 
+type Manager = {
+  id: string;
+  full_name: string;
+  email: string;
+};
+
 type CandidateOption = {
   value: string;
   label: string;
@@ -37,11 +43,13 @@ export default function LogInterviewForm({
   applications,
   walkins,
   history = [],
+  managers = [],
 }: {
   recordInterview: (formData: FormData) => Promise<void>;
   applications: Application[];
   walkins: WalkIn[];
   history?: HistoryCandidate[];
+  managers?: Manager[];
 }) {
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -53,6 +61,9 @@ export default function LogInterviewForm({
   const [role, setRole] = useState("");
   const [source, setSource] = useState("");
   const [interviewDate, setInterviewDate] = useState(todayStr);
+  const [outcome, setOutcome] = useState("pending");
+  const [managerId, setManagerId] = useState("");
+  const [nextRoundDate, setNextRoundDate] = useState("");
 
   const [selectedValue, setSelectedValue] = useState("");
   const [selectedLabel, setSelectedLabel] = useState("");
@@ -89,7 +100,6 @@ export default function LogInterviewForm({
   const visibleOptions = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) {
-      // Default view (no search yet): show the small active lists, not the whole history.
       return allOptions.filter((o) => o.group !== "Past interview history").slice(0, 50);
     }
     return allOptions.filter((o) => o.label.toLowerCase().includes(q)).slice(0, 50);
@@ -104,12 +114,17 @@ export default function LogInterviewForm({
     return groups;
   }, [visibleOptions]);
 
+  const selectedManager = managers.find((m) => m.id === managerId) ?? null;
+
   function handleClose() {
     setOpen(false);
     setError(null);
     setRole("");
     setSource("");
     setInterviewDate(todayStr);
+    setOutcome("pending");
+    setManagerId("");
+    setNextRoundDate("");
     setSelectedValue("");
     setSelectedLabel("");
     setQuery("");
@@ -135,6 +150,12 @@ export default function LogInterviewForm({
     }
     const formData = new FormData(e.currentTarget);
     formData.set("application_id", selectedValue);
+    if (outcome === "passed" && selectedManager) {
+      formData.set("manager_id", selectedManager.id);
+      formData.set("manager_name", selectedManager.full_name);
+      formData.set("manager_email", selectedManager.email);
+      formData.set("next_round_date", nextRoundDate);
+    }
     setError(null);
     startTransition(async () => {
       try {
@@ -261,11 +282,33 @@ export default function LogInterviewForm({
               onChange={(e) => setInterviewDate(e.target.value)}
             />
             <label>Outcome</label>
-            <select name="outcome" defaultValue="pending">
+            <select name="outcome" value={outcome} onChange={(e) => setOutcome(e.target.value)}>
               <option value="pending">Pending</option>
               <option value="passed">Selected</option>
               <option value="rejected">Rejected</option>
             </select>
+
+            {outcome === "passed" && (
+              <div style={{ border: "1px dashed var(--border, #444)", borderRadius: 6, padding: 10, marginBottom: 10 }}>
+                <p style={{ fontSize: 12, color: "var(--text-dim)", marginTop: 0, marginBottom: 8 }}>
+                  This candidate will be queued for round {"{round + 1}"}. Pick a manager to run it — they'll get an email to confirm.
+                </p>
+                <label>Manager for next round</label>
+                <select value={managerId} onChange={(e) => setManagerId(e.target.value)}>
+                  <option value="">No manager / decide later</option>
+                  {managers.map((m) => (
+                    <option key={m.id} value={m.id}>{m.full_name} — {m.email}</option>
+                  ))}
+                </select>
+                <label>Proposed next-round date</label>
+                <input
+                  type="date"
+                  value={nextRoundDate}
+                  onChange={(e) => setNextRoundDate(e.target.value)}
+                />
+              </div>
+            )}
+
             <label>Feedback</label>
             <textarea name="feedback" rows={3}></textarea>
 
