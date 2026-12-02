@@ -12,6 +12,7 @@ export default function Nav({
   role: string | null;
 }) {
   const pathname = usePathname();
+  const isManager = role === "manager";
 
   const linkClass = (href: string) =>
     pathname === href ? "navbtn active" : "navbtn";
@@ -30,18 +31,31 @@ export default function Nav({
 
         <div className="navgroup">
           <div className="navlabel">Workforce</div>
-          <Link href="/employees" className={linkClass("/employees")}>Employee Directory</Link>
+          {!isManager && (
+            <>
+              <Link href="/employees" className={linkClass("/employees")}>Employee Directory</Link>
+            </>
+          )}
           <Link href="/leave" className={linkClass("/leave")}>Leave &amp; Attendance</Link>
-          <Link href="/onboarding" className={linkClass("/onboarding")}>Onboarding</Link>
+          {!isManager && (
+            <Link href="/onboarding" className={linkClass("/onboarding")}>Onboarding</Link>
+          )}
         </div>
 
         <div className="navgroup">
           <div className="navlabel">Hiring</div>
           <Link href="/jobs" className={linkClass("/jobs")}>Job Openings</Link>
-          <Link href="/walkin" className={linkClass("/walkin")}>Walk-in Queue</Link>
-          <Link href="/interviews" className={linkClass("/interviews")}>Interviews</Link>
-          <Link href="/daily-interview" className={linkClass("/daily-interview")}>Daily Interview</Link>
-          <Link href="/applications" className={linkClass("/applications")}>Applications</Link>
+          {isManager ? (
+            <Link href="/my-interviews" className={linkClass("/my-interviews")}>My Interviews</Link>
+          ) : (
+            <>
+              <Link href="/walkin" className={linkClass("/walkin")}>Walk-in Queue</Link>
+              <Link href="/interviews" className={linkClass("/interviews")}>Interviews</Link>
+              <Link href="/daily-interview" className={linkClass("/daily-interview")}>Daily Interview</Link>
+              <Link href="/hiring-requests" className={linkClass("/hiring-requests")}>Interviewer Dashboard</Link>
+              <Link href="/applications" className={linkClass("/applications")}>Applications</Link>
+            </>
+          )}
         </div>
 
         {role === "admin" && (
