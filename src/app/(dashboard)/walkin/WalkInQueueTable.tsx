@@ -37,15 +37,15 @@ export default function WalkInQueueTable({
       <div className="tablecard" style={{ overflowX: "auto" }}>
         <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
           <colgroup>
-            <col style={{ width: "12%" }} />
-            <col style={{ width: "18%" }} />
-            <col style={{ width: "10%" }} />
+            <col style={{ width: "15%" }} />
+            <col style={{ width: "21%" }} />
             <col style={{ width: "12%" }} />
             <col style={{ width: "9%" }} />
-            <col style={{ width: "10%" }} />
+            <col style={{ width: "7%" }} />
             <col style={{ width: "9%" }} />
             <col style={{ width: "8%" }} />
-            <col style={{ width: "12%" }} />
+            <col style={{ width: "8%" }} />
+            <col style={{ width: "11%" }} />
           </colgroup>
           <thead>
             <tr>
@@ -68,7 +68,7 @@ export default function WalkInQueueTable({
                 <td style={{ wordBreak: "break-word" }}>{row.position_applied}</td>
                 <td style={{ wordBreak: "break-word" }}>{row.source ?? "—"}</td>
                 <td><span className="badge">{row.queue_status}</span></td>
-                <td>{row.priorHistory}</td>
+                <td style={{ wordBreak: "break-word" }}>{row.priorHistory}</td>
                 <td>{String(row.cooldown ?? "—")}</td>
                 <td style={{ whiteSpace: "nowrap" }}>{row.created_at ? row.created_at.slice(0, 10) : "—"}</td>
                 <td style={{ whiteSpace: "nowrap" }}>

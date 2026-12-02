@@ -5,10 +5,10 @@ import { recordInterview } from "../interviews/actions";
 import LogInterviewForm from "../interviews/LogInterviewForm";
 import { getExitCooldownMap } from "@/lib/exit-cooldown";
 import CheckInQR from "./CheckInQR";
+import WalkInQueueTable from "./WalkInQueueTable";
 
 export default async function WalkInPage() {
   const supabase = createClient();
-  const today = new Date().toISOString().slice(0, 10);
 
   const { data: queue } = (await supabase
     .from("walkin_candidates")
@@ -55,19 +55,6 @@ export default async function WalkInPage() {
   const passed = walkinInterviews.filter((i) => i.outcome === "passed").length;
   const rejected = walkinInterviews.filter((i) => i.outcome === "rejected").length;
   const pending = walkinInterviews.filter((i) => i.outcome === "pending").length;
-
-  const todaysInterviews = walkinInterviews
-    .filter((i) => i.interview_date === today)
-    .map((i) => {
-      const w = (queue ?? []).find((q) => q.email === i.candidate_email);
-      return {
-        id: i.id,
-        candidate_name: i.candidate_name ?? w?.name ?? "Walk-in",
-        position: i.position_label ?? w?.position_applied ?? "—",
-        round: i.round,
-        outcome: i.outcome,
-      };
-    });
 
   // History + managers, for the Log Interview form
   const historyMap = new Map<string, { email: string; name: string; position: string; source: string; round: number }>();
@@ -137,87 +124,8 @@ export default async function WalkInPage() {
         </form>
       </div>
 
-      <h4 style={{ margin: "20px 0 8px" }}>Today&apos;s interviews ({today})</h4>
-      <div className="tablecard" style={{ overflowX: "auto", marginBottom: 20 }}>
-        <table style={{ width: "100%", borderCollapse: "collapse" }}>
-          <thead>
-            <tr>
-              <th>Candidate</th>
-              <th>Position</th>
-              <th>Round</th>
-              <th>Outcome</th>
-            </tr>
-          </thead>
-          <tbody>
-            {todaysInterviews.map((t) => (
-              <tr key={t.id}>
-                <td>{t.candidate_name}</td>
-                <td>{t.position}</td>
-                <td>{t.round}</td>
-                <td><span className="badge">{t.outcome}</span></td>
-              </tr>
-            ))}
-            {todaysInterviews.length === 0 && (
-              <tr><td colSpan={4}>No interviews logged for today yet.</td></tr>
-            )}
-          </tbody>
-        </table>
-      </div>
-
       <h4 style={{ margin: "20px 0 8px" }}>Queue</h4>
-      <div className="tablecard" style={{ overflowX: "auto" }}>
-        <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
-          <colgroup>
-            <col style={{ width: "12%" }} />
-            <col style={{ width: "18%" }} />
-            <col style={{ width: "10%" }} />
-            <col style={{ width: "12%" }} />
-            <col style={{ width: "9%" }} />
-            <col style={{ width: "10%" }} />
-            <col style={{ width: "9%" }} />
-            <col style={{ width: "8%" }} />
-            <col style={{ width: "12%" }} />
-          </colgroup>
-          <thead>
-            <tr>
-              <th>Name</th>
-              <th>Email</th>
-              <th>Position</th>
-              <th>Source</th>
-              <th>Status</th>
-              <th>Prior history</th>
-              <th>Exit cooldown</th>
-              <th>Added</th>
-              <th>Action</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr key={row.id}>
-                <td style={{ wordBreak: "break-word" }}>{row.name}</td>
-                <td style={{ wordBreak: "break-word", fontSize: 12 }}>{row.email}</td>
-                <td style={{ wordBreak: "break-word" }}>{row.position_applied}</td>
-                <td style={{ wordBreak: "break-word" }}>{row.source ?? "—"}</td>
-                <td><span className="badge">{row.queue_status}</span></td>
-                <td>{row.priorHistory}</td>
-                <td>{String(row.cooldown ?? "—")}</td>
-                <td style={{ whiteSpace: "nowrap" }}>{row.created_at ? row.created_at.slice(0, 10) : "—"}</td>
-                <td style={{ whiteSpace: "nowrap" }}>
-                  <div style={{ display: "flex", gap: 6 }}>
-                    <form action={advanceQueue.bind(null, row.id, "in_progress")}>
-                      <button type="submit">Start</button>
-                    </form>
-                    <form action={advanceQueue.bind(null, row.id, "done")}>
-                      <button type="submit">Done</button>
-                    </form>
-                  </div>
-                </td>
-              </tr>
-            ))}
-            {rows.length === 0 && <tr><td colSpan={9}>Queue is empty.</td></tr>}
-          </tbody>
-        </table>
-      </div>
+      <WalkInQueueTable rows={rows} advanceQueue={advanceQueue} />
     </>
   );
 }
