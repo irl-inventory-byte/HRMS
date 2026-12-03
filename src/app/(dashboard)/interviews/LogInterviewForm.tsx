@@ -45,12 +45,14 @@ export default function LogInterviewForm({
   walkins,
   history = [],
   managers = [],
+  currentUserName = "",
 }: {
   recordInterview: (formData: FormData) => Promise<void>;
   applications: Application[];
   walkins: WalkIn[];
   history?: HistoryCandidate[];
   managers?: Manager[];
+  currentUserName?: string;
 }) {
   const { showToast } = useToast();
   const [open, setOpen] = useState(false);
@@ -158,6 +160,7 @@ export default function LogInterviewForm({
     }
     const formData = new FormData(e.currentTarget);
     formData.set("application_id", selectedValue);
+    formData.set("interviewer_name", currentUserName || "");
 
     if (outcome === "passed" && managerId) {
       const m = managers.find((mm) => mm.id === managerId);
@@ -316,7 +319,12 @@ export default function LogInterviewForm({
             />
 
             <label style={{ fontSize: 12, color: "var(--text-dim)" }}>Interviewer name</label>
-            <input name="interviewer_name" placeholder="Who is conducting this round" style={{ width: "100%", marginBottom: 10 }} />
+            <input
+              name="interviewer_name"
+              value={currentUserName || "—"}
+              readOnly
+              style={{ width: "100%", marginBottom: 10, opacity: 0.8, cursor: "not-allowed" }}
+            />
 
             <label style={{ fontSize: 12, color: "var(--text-dim)" }}>Round</label>
             <input name="round" type="number" min={1} defaultValue={1} style={{ width: "100%", marginBottom: 10 }} />
@@ -339,6 +347,7 @@ export default function LogInterviewForm({
               style={{ width: "100%", marginBottom: 10 }}
             >
               <option value="pending">Pending</option>
+              <option value="hold">On hold</option>
               <option value="passed">Selected</option>
               <option value="rejected">Rejected</option>
             </select>

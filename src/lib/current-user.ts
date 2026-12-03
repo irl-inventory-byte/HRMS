@@ -28,3 +28,21 @@ export async function getCurrentUserAndRole() {
     role: profile?.role ?? null,
   };
 }
+
+export async function getCurrentUserDisplayName() {
+  const supabase = createClient();
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user?.email) return null;
+
+  const { data: allowedUser } = await supabase
+    .from("allowed_users")
+    .select("full_name")
+    .eq("email", user.email)
+    .maybeSingle();
+
+  return allowedUser?.full_name || user.email;
+}

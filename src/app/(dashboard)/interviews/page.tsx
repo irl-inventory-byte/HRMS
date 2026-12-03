@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { recordInterview } from "./actions";
 import { getExitCooldownMap } from "@/lib/exit-cooldown";
+import { getCurrentUserDisplayName } from "@/lib/current-user";
 import InterviewsTable from "./InterviewsTable";
 import LogInterviewForm from "./LogInterviewForm";
 
@@ -13,6 +14,8 @@ export default async function InterviewsPage() {
     supabase.from("walkin_candidates").select("id, name, email, position_applied").neq("queue_status", "done"),
     supabase.from("people").select("id, full_name, email").eq("role", "manager").eq("status", "active").order("full_name"),
   ]);
+
+  const currentUserName = (await getCurrentUserDisplayName()) ?? "";
 
   const interviewerIds = Array.from(new Set((interviews ?? []).map((i) => i.interviewer_id).filter(Boolean)));
   const [{ data: interviewerProfiles }, { data: allowedUsers }] = await Promise.all([
@@ -134,6 +137,7 @@ export default async function InterviewsPage() {
           walkins={taggedWalkins}
           history={taggedHistory}
           managers={managers ?? []}
+          currentUserName={currentUserName}
         />
       </header>
 
