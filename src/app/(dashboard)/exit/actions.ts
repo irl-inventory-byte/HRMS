@@ -1,7 +1,11 @@
 "use server";
+import { randomUUID } from "crypto";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentUserAndRole } from "@/lib/current-user";
+import { sendEmail } from "@/lib/send-email";
+
+const SITE_URL = "https://hrms-nine-pied.vercel.app";
 
 export async function fileExitForm(formData: FormData) {
   const { role } = await getCurrentUserAndRole();
@@ -32,6 +36,12 @@ export async function fileExitForm(formData: FormData) {
     .eq("id", user?.id)
     .single();
 
+  const { data: employeeRow } = await supabase
+    .from("employees")
+    .select("title")
+    .eq("id", employee_id)
+    .maybeSingle();
+
   await supabase.from("exit_forms").insert({
     employee_id,
     filed_by_manager_id: filerProfile?.employee_id ?? employee_id,
@@ -49,5 +59,52 @@ export async function fileExitForm(formData: FormData) {
     notes,
   });
 
+  // Auto-raise a replacement hiring request, routed to the departing
+  // employee's reporting manager for approval, if we can identify them.
+  if (employee_official_email && employee_official_email.toLowerCase() !== "n/a") {
+    const { data: repRow } = await supabase
+      .from("reporting_structure")
+      .select("manager_name, manager_email")
+      .eq("employee_email", employee_official_email.toLowerCase())
+      .maybeSingle();
+
+    if (repRow?.manager_email) {
+      const confirm_token = randomUUID();
+      await supabase.from("hiring_requests").insert({
+        request_type: "replacement",
+        position_title: employeeRow?.title ?? "Replacement role",
+        vacancies: 1,
+        requested_by_name: "HR (auto-generated on offboarding)",
+        requested_by_email: null,
+        replaced_employee_name: employee_full_name_entered,
+        replaced_employee_email: employee_official_email,
+        approver_name: repRow.manager_name,
+        approver_email: repRow.manager_email,
+        manager_confirmed: "pending",
+        confirm_token,
+        status: "pending_manager",
+      });
+
+      const yesUrl = `${SITE_URL}/api/hiring-confirm?token=${confirm_token}&decision=yes`;
+      const noUrl = `${SITE_URL}/api/hiring-confirm?token=${confirm_token}&decision=no`;
+
+      await sendEmail({
+        to: repRow.manager_email,
+        subject: `Replacement hiring request — ${employee_full_name_entered}`,
+        html: `
+          <p>Hi ${repRow.manager_name ?? ""},</p>
+          <p><strong>${employee_full_name_entered}</strong> has been offboarded (last working day ${last_working_day}).
+          Do you need a replacement hire for this role?</p>
+          <p>
+            <a href="${yesUrl}" style="background:#2952EF;color:#fff;padding:10px 18px;border-radius:6px;text-decoration:none;margin-right:10px;">Yes, raise it</a>
+            <a href="${noUrl}" style="background:#999;color:#fff;padding:10px 18px;border-radius:6px;text-decoration:none;">No replacement needed</a>
+          </p>
+          <p style="color:#888;font-size:12px;">You can also respond from the Interviewer Dashboard in HRMS.</p>
+        `,
+      });
+    }
+  }
+
   revalidatePath("/exit");
+  revalidatePath("/hiring-requests");
 }
