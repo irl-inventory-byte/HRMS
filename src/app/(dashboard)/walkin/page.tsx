@@ -4,8 +4,10 @@ import { addWalkIn, advanceQueue } from "./actions";
 import { recordInterview } from "../interviews/actions";
 import LogInterviewForm from "../interviews/LogInterviewForm";
 import { getExitCooldownMap } from "@/lib/exit-cooldown";
+import { getCurrentUserDisplayName } from "@/lib/current-user";
 import CheckInQR from "./CheckInQR";
 import WalkInQueueTable from "./WalkInQueueTable";
+import AddWalkInForm from "./AddWalkInForm";
 
 export default async function WalkInPage() {
   const supabase = createClient();
@@ -87,6 +89,8 @@ export default async function WalkInPage() {
     .eq("status", "active")
     .order("full_name");
 
+  const currentUserName = (await getCurrentUserDisplayName()) ?? "";
+
   return (
     <>
       <header className="top" style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
@@ -99,6 +103,7 @@ export default async function WalkInPage() {
           walkins={taggedWalkins}
           history={history}
           managers={managers ?? []}
+          currentUserName={currentUserName}
         />
       </header>
 
@@ -113,15 +118,7 @@ export default async function WalkInPage() {
 
       <div className="card">
         <h4>Load candidate</h4>
-        <form action={addWalkIn}>
-          <label>Name</label><input name="name" required />
-          <label>Email</label><input name="email" type="email" required />
-          <label>Phone</label><input name="phone" />
-          <label>Position applied for</label><input name="position_applied" required />
-          <label>Source</label>
-          <input name="source" defaultValue="Walk-in" placeholder="e.g. Walk-in, Referral, Naukri" />
-          <button type="submit">Add to queue</button>
-        </form>
+        <AddWalkInForm addWalkIn={addWalkIn} />
       </div>
 
       <h4 style={{ margin: "20px 0 8px" }}>Queue</h4>
