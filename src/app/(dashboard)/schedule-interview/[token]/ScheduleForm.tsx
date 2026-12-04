@@ -19,11 +19,11 @@ export default function ScheduleForm({ token }: { token: string }) {
     formData.set("time", time);
 
     startTransition(async () => {
-      try {
-        const result = await confirmAndBookSlot(formData);
+      const result = await confirmAndBookSlot(formData);
+      if (result.ok) {
         setEventLink(result.eventLink);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to confirm and book.");
+      } else {
+        setError(result.error);
       }
     });
   }
