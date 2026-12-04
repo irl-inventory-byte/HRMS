@@ -39,9 +39,21 @@ export async function confirmAndBookSlot(
     }
 
     const startISO = `${date}T${time}:00`;
-    const startDate = new Date(`${date}T${time}:00+05:30`);
-    const endDate = new Date(startDate.getTime() + 45 * 60 * 1000);
-    const endISO = endDate.toISOString().slice(0, 19);
+
+    // Compute the end time 45 minutes later, staying in local (IST) wall-clock
+    // time the whole way through — do NOT round-trip through toISOString(),
+    // which converts to UTC and silently shifts the time by +05:30.
+    const [hh, mm] = time.split(":").map(Number);
+    const totalMinutes = hh * 60 + mm + 45;
+    const endHH = Math.floor(totalMinutes / 60) % 24;
+    const endMM = totalMinutes % 60;
+    const dayOverflow = Math.floor(totalMinutes / (24 * 60));
+
+    const endDateObj = new Date(`${date}T00:00:00`);
+    endDateObj.setDate(endDateObj.getDate() + dayOverflow);
+    const endDateStr = endDateObj.toISOString().slice(0, 10);
+
+    const endISO = `${endDateStr}T${String(endHH).padStart(2, "0")}:${String(endMM).padStart(2, "0")}:00`;
 
     const { access_token } = await getFreshAccessToken(tokenRow.refresh_token);
 
