@@ -1,4 +1,8 @@
+import { cookies } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
+
+const VIEW_AS_COOKIE = "hrms_view_as_role";
+const VIEWABLE_ROLES = ["hr", "manager", "interviewer", "employee", "candidate"];
 
 export async function getCurrentUserAndRole() {
   const supabase = createClient();
@@ -9,7 +13,7 @@ export async function getCurrentUserAndRole() {
   } = await supabase.auth.getUser();
 
   if (userError || !user) {
-    return { user: null, email: null, role: null };
+    return { user: null, email: null, role: null, realRole: null, isViewingAs: false };
   }
 
   const { data: profile, error: profileError } = await supabase
@@ -22,10 +26,28 @@ export async function getCurrentUserAndRole() {
     console.error("Failed to fetch role for user", user.id, profileError.message);
   }
 
+  const realRole = profile?.role ?? null;
+
+  // Admins can temporarily "view as" another role for navigation/UI purposes
+  // only. This never changes the database, and Supabase RLS still enforces
+  // the real admin role underneath — it's purely a UI simulation, safe to
+  // flip on/off any time via the cookie below.
+  let effectiveRole = realRole;
+  let isViewingAs = false;
+  if (realRole === "admin") {
+    const viewAs = cookies().get(VIEW_AS_COOKIE)?.value ?? "";
+    if (viewAs && VIEWABLE_ROLES.includes(viewAs)) {
+      effectiveRole = viewAs;
+      isViewingAs = true;
+    }
+  }
+
   return {
     user,
     email: user.email ?? null,
-    role: profile?.role ?? null,
+    role: effectiveRole,
+    realRole,
+    isViewingAs,
   };
 }
 

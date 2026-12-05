@@ -7,9 +7,13 @@ import SidebarFooter from "./SidebarFooter";
 export default function Nav({
   email,
   role,
+  realRole,
+  isViewingAs,
 }: {
   email: string | null;
   role: string | null;
+  realRole?: string | null;
+  isViewingAs?: boolean;
 }) {
   const pathname = usePathname();
   const isManager = role === "manager";
@@ -58,7 +62,7 @@ export default function Nav({
           )}
         </div>
 
-        {role === "admin" && (
+        {realRole === "admin" && (
           <div className="navgroup">
             <div className="navlabel">Administration</div>
             <Link href="/people" className={linkClass("/people")}>People</Link>
@@ -67,7 +71,7 @@ export default function Nav({
         )}
       </nav>
 
-      <SidebarFooter email={email} role={role} />
+      <SidebarFooter email={email} role={role} realRole={realRole} isViewingAs={isViewingAs} />
     </aside>
   );
 }
