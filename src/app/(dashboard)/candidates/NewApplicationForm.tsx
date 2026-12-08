@@ -8,7 +8,7 @@ export default function NewApplicationForm({
   submitApplication,
   openings,
 }: {
-  submitApplication: (formData: FormData) => Promise<void>;
+  submitApplication: (formData: FormData) => Promise<{ ok: true } | { ok: false; error: string }>;
   openings: Opening[];
 }) {
   const [open, setOpen] = useState(false);
@@ -27,11 +27,11 @@ export default function NewApplicationForm({
     const formData = new FormData(e.currentTarget);
     setError(null);
     startTransition(async () => {
-      try {
-        await submitApplication(formData);
+      const result = await submitApplication(formData);
+      if (result.ok) {
         handleClose();
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to submit application.");
+      } else {
+        setError(result.error);
       }
     });
   }

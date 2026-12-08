@@ -5,7 +5,7 @@ import { useRef, useState, useTransition } from "react";
 export default function NewJobOpeningForm({
   createJobOpening,
 }: {
-  createJobOpening: (formData: FormData) => Promise<void>;
+  createJobOpening: (formData: FormData) => Promise<{ ok: true } | { ok: false; error: string }>;
 }) {
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -23,11 +23,11 @@ export default function NewJobOpeningForm({
     const formData = new FormData(e.currentTarget);
     setError(null);
     startTransition(async () => {
-      try {
-        await createJobOpening(formData);
+      const result = await createJobOpening(formData);
+      if (result.ok) {
         handleClose();
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to create opening.");
+      } else {
+        setError(result.error);
       }
     });
   }
