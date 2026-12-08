@@ -84,9 +84,9 @@ export default function JobsTable({ rows }: { rows: Row[] }) {
                 <option value="closed">Closed</option>
               </select>
               <div style={{ display: "flex", justifyContent: "space-between", marginTop: 16 }}>
-                <form action={deleteJobOpening}>
+                <form action={(fd) => startTransition(async () => { await deleteJobOpening(fd); setEditing(null); })}>
                   <input type="hidden" name="id" value={editing.id} />
-                  <button type="submit" style={{ background: "var(--crit-bg)", color: "var(--crit)", border: "1px solid var(--crit)" }}>
+                  <button type="submit" disabled={isPending} style={{ background: "var(--crit-bg)", color: "var(--crit)", border: "1px solid var(--crit)" }}>
                     Delete
                   </button>
                 </form>
