@@ -1,14 +1,15 @@
-import { createClient } from "@/lib/supabase/server";
+import { query } from "@/lib/db";
+import { requireStaffPage } from "@/lib/current-user";
 import { createJobOpening } from "./actions";
 import JobsTable from "./JobsTable";
 import NewJobOpeningForm from "./NewJobOpeningForm";
 
 export default async function JobsPage() {
-  const supabase = createClient();
+  await requireStaffPage();
 
-  const [{ data: openings }, { data: applications }] = await Promise.all([
-    supabase.from("job_openings").select("*").order("created_at", { ascending: false }),
-    supabase.from("job_applications").select("*").order("created_at", { ascending: false }),
+  const [openings, applications] = await Promise.all([
+    query("SELECT * FROM job_openings ORDER BY created_at DESC"),
+    query("SELECT * FROM job_applications ORDER BY created_at DESC"),
   ]);
 
   const appCountByOpening = new Map<string, number>();

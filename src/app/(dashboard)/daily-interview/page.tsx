@@ -1,27 +1,32 @@
-import { createClient } from "@/lib/supabase/server";
+import { query } from "@/lib/db";
+import { requireStaffPage } from "@/lib/current-user";
+import { getVisibleProfileEmails } from "@/lib/interview-access";
 import { getExitCooldownMap } from "@/lib/exit-cooldown";
 import DailyInterviewTable from "./DailyInterviewTable";
 import LogInterviewForm from "../interviews/LogInterviewForm";
 import { recordInterview } from "../interviews/actions";
 
 export default async function DailyInterviewPage() {
-  const supabase = createClient();
+  const current = await requireStaffPage();
   const today = new Date().toISOString().slice(0, 10);
 
-  const [{ data: interviews }, { data: applications }, { data: walkins }, { data: allInterviews }, { data: managers }] = await Promise.all([
-    supabase.from("interview_entries").select("*").eq("interview_date", today).order("created_at", { ascending: false }),
-    supabase.from("job_applications").select("*, job_openings(title)"),
-    supabase.from("walkin_candidates").select("id, name, email, position_applied, source").neq("queue_status", "done"),
-    supabase.from("interview_entries").select("*"),
-    supabase.from("people").select("id, full_name, email").eq("role", "manager").eq("status", "active").order("full_name"),
+  const [interviews, applications, walkins, allInterviews, managers] = await Promise.all([
+    query("SELECT * FROM interview_entries WHERE interview_date = $1 ORDER BY created_at DESC", [today]),
+    query(
+      `SELECT a.*, CASE WHEN j.id IS NULL THEN NULL ELSE json_build_object('title', j.title) END AS job_openings
+         FROM job_applications a LEFT JOIN job_openings j ON j.id = a.job_opening_id`
+    ),
+    query("SELECT id, name, email, position_applied, source FROM walkin_candidates WHERE queue_status <> 'done'"),
+    query("SELECT * FROM interview_entries"),
+    query<{ id: string; full_name: string; email: string }>(
+      "SELECT id, full_name, email FROM people WHERE role = 'manager' AND status = 'active' ORDER BY full_name"
+    ),
   ]);
 
-  const interviewerIds = Array.from(new Set((interviews ?? []).map((i) => i.interviewer_id).filter(Boolean)));
-  const [{ data: interviewerProfiles }, { data: allowedUsers }] = await Promise.all([
-    interviewerIds.length
-      ? supabase.from("profiles").select("id, email").in("id", interviewerIds)
-      : Promise.resolve({ data: [] as { id: string; email: string }[] }),
-    supabase.from("allowed_users").select("email, full_name"),
+  const interviewerIds = Array.from(new Set((interviews ?? []).map((i) => i.interviewer_id).filter(Boolean))) as string[];
+  const [interviewerProfiles, allowedUsers] = await Promise.all([
+    getVisibleProfileEmails(current, interviewerIds),
+    query<{ email: string; full_name: string }>("SELECT email, full_name FROM allowed_users"),
   ]);
 
   const nameByEmail = new Map((allowedUsers ?? []).map((u) => [(u.email ?? "").toLowerCase(), u.full_name]));

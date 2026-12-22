@@ -1,16 +1,23 @@
-import { createClient } from "@/lib/supabase/server";
-import { getCurrentUserAndRole } from "@/lib/current-user";
+import { query } from "@/lib/db";
+import { requireStaffPage } from "@/lib/current-user";
 import { submitInternalApplication } from "./actions";
 import ApplicationsTable from "./ApplicationsTable";
 
 export default async function ApplicationsPage() {
-  const supabase = createClient();
+  const { role } = await requireStaffPage();
 
-  const [{ role }, { data: apps }, { data: employees }, { data: openings }] = await Promise.all([
-    getCurrentUserAndRole(),
-    supabase.from("internal_job_applications").select("*, employees(emp_id, name, title), job_openings(title)").order("applied_date", { ascending: false }),
-    supabase.from("employees").select("id, emp_id, name").eq("status", "active"),
-    supabase.from("job_openings").select("id, title").eq("status", "open"),
+  const [apps, employees, openings] = await Promise.all([
+    query(
+      `SELECT a.*,
+              CASE WHEN e.id IS NULL THEN NULL ELSE json_build_object('emp_id', e.emp_id, 'name', e.name, 'title', e.title) END AS employees,
+              CASE WHEN j.id IS NULL THEN NULL ELSE json_build_object('title', j.title) END AS job_openings
+         FROM internal_job_applications a
+         LEFT JOIN employees e ON e.id = a.employee_id
+         LEFT JOIN job_openings j ON j.id = a.job_opening_id
+        ORDER BY a.applied_date DESC`
+    ),
+    query("SELECT id, emp_id, name FROM employees WHERE status = 'active'"),
+    query("SELECT id, title FROM job_openings WHERE status = 'open'"),
   ]);
 
   const canDecide = ["admin", "hr"].includes(role ?? "");

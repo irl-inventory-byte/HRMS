@@ -1,10 +1,20 @@
-import { createClient } from "@/lib/supabase/server";
+import { query } from "@/lib/db";
+import { requireStaffPage } from "@/lib/current-user";
 import { addPerson } from "./actions";
 import PeopleTable from "./PeopleTable";
 
 export default async function PeoplePage() {
-  const supabase = createClient();
-  const { data: people } = await supabase.from("people").select("*").order("full_name");
+  // The People page is listed under Administration (admins only); HR can also manage it.
+  const current = await requireStaffPage();
+  if (current.realRole !== "admin" && current.role !== "hr") {
+    return (
+      <>
+        <header className="top"><h1>People</h1></header>
+        <div className="card">Only admins and HR can view the people registry.</div>
+      </>
+    );
+  }
+  const people = await query("SELECT * FROM people ORDER BY full_name");
 
   return (
     <>

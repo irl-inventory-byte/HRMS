@@ -2,7 +2,6 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
-import { createClient } from "@/lib/supabase/client";
 import { setViewAsRole, clearViewAsRole } from "@/app/view-as-actions";
 
 const VIEW_AS_OPTIONS = ["hr", "manager", "interviewer", "employee", "candidate"];
@@ -48,11 +47,8 @@ export default function SidebarFooter({
   const displayName = namePart.charAt(0).toUpperCase() + namePart.slice(1);
 
   function handleSignOut() {
-    startTransition(async () => {
-      const supabase = createClient();
-      await supabase.auth.signOut();
-      router.push("/login");
-      router.refresh();
+    startTransition(() => {
+      window.location.href = "/api/logout";
     });
   }
 

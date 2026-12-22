@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { query } from "@/lib/db";
 import { getCurrentUserAndRole } from "@/lib/current-user";
 import { exchangeCodeForTokens } from "@/lib/google-calendar";
+
+function safeNext(next: string) {
+  return next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\") ? next : "/";
+}
 
 export async function GET(req: NextRequest) {
   const code = req.nextUrl.searchParams.get("code");
@@ -21,7 +25,7 @@ export async function GET(req: NextRequest) {
 
   const { email } = await getCurrentUserAndRole();
   if (!email) {
-    return NextResponse.redirect(new URL("/login", req.url));
+    return NextResponse.redirect(new URL("/login", req.nextUrl.origin));
   }
 
   try {
@@ -33,16 +37,17 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    const supabase = createClient();
-    const { error } = await supabase.from("google_oauth_tokens").upsert({
-      manager_email: email,
-      refresh_token: tokens.refresh_token,
-      access_token: tokens.access_token,
-      access_token_expires_at: new Date(Date.now() + tokens.expires_in * 1000).toISOString(),
-    });
-    if (error) throw new Error(error.message);
+    await query(
+      `INSERT INTO google_oauth_tokens (manager_email, refresh_token, access_token, access_token_expires_at)
+       VALUES ($1, $2, $3, $4)
+       ON CONFLICT (manager_email) DO UPDATE
+         SET refresh_token = EXCLUDED.refresh_token,
+             access_token = EXCLUDED.access_token,
+             access_token_expires_at = EXCLUDED.access_token_expires_at`,
+      [email, tokens.refresh_token, tokens.access_token, new Date(Date.now() + tokens.expires_in * 1000).toISOString()]
+    );
 
-    return NextResponse.redirect(new URL(next, req.url));
+    return NextResponse.redirect(new URL(safeNext(next), req.nextUrl.origin));
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Failed to connect Google Calendar.";
     return new NextResponse(`Could not connect Google Calendar: ${msg}`, { status: 500 });

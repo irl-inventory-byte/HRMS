@@ -1,14 +1,19 @@
-import { createClient } from "@/lib/supabase/server";
+import { query } from "@/lib/db";
+import { requireStaffPage } from "@/lib/current-user";
 import { submitApplication } from "../jobs/actions";
 import CandidatesTable from "./CandidatesTable";
 import NewApplicationForm from "./NewApplicationForm";
 
 export default async function CandidatesPage() {
-  const supabase = createClient();
+  await requireStaffPage();
 
-  const [{ data: applications }, { data: openings }] = await Promise.all([
-    supabase.from("job_applications").select("*, job_openings(title)").order("created_at", { ascending: false }),
-    supabase.from("job_openings").select("id, title").order("title"),
+  const [applications, openings] = await Promise.all([
+    query(
+      `SELECT a.*, CASE WHEN j.id IS NULL THEN NULL ELSE json_build_object('title', j.title) END AS job_openings
+         FROM job_applications a LEFT JOIN job_openings j ON j.id = a.job_opening_id
+        ORDER BY a.created_at DESC`
+    ),
+    query<{ id: string; title: string }>("SELECT id, title FROM job_openings ORDER BY title"),
   ]);
 
   const rows = (applications ?? []).map((a) => ({

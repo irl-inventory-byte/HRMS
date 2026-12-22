@@ -1,7 +1,7 @@
 import { Role } from "@/types/hrms";
 
-// Central access map mirroring the Supabase RLS policies (schema.sql).
-// UI uses this to hide controls; the database is the real enforcement layer.
+// Central access map mirroring the server-side checks in the page actions.
+// UI uses this to hide controls; the server actions are the real enforcement layer.
 export const permissions = {
   editEmployees: (role: Role) => role === "admin" || role === "hr",
   fileExitOrTransfer: (role: Role) =>

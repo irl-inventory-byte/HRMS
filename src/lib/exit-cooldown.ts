@@ -1,4 +1,5 @@
-import { createClient } from "@/lib/supabase/server";
+import "server-only";
+import { query } from "@/lib/db";
 
 // How long an exited employee is blocked from being treated as a fresh candidate.
 export const EXIT_COOLDOWN_MONTHS = 2;
@@ -21,16 +22,14 @@ export async function getExitCooldownMap(emails: (string | null | undefined)[]) 
   const map = new Map<string, ExitCooldownInfo>();
   if (cleaned.length === 0) return map;
 
-  const supabase = createClient();
   const cutoff = new Date();
   cutoff.setMonth(cutoff.getMonth() - EXIT_COOLDOWN_MONTHS);
   const cutoffStr = cutoff.toISOString().slice(0, 10);
 
-  const { data } = await supabase
-    .from("employees")
-    .select("name, office_email, personal_email, status, exit_date")
-    .eq("status", "exited")
-    .gte("exit_date", cutoffStr);
+  const data = await query<{ name: string; office_email: string | null; personal_email: string | null; status: string; exit_date: string | null }>(
+    "SELECT name, office_email, personal_email, status, exit_date FROM employees WHERE status = 'exited' AND exit_date >= $1",
+    [cutoffStr]
+  );
 
   const today = new Date();
   for (const e of data ?? []) {

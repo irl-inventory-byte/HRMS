@@ -1,14 +1,11 @@
 "use server";
 import { revalidatePath } from "next/cache";
-import { createClient } from "@/lib/supabase/server";
-import { getCurrentUserAndRole } from "@/lib/current-user";
+import { query } from "@/lib/db";
+import { requireRole } from "@/lib/current-user";
 import { CHECKLIST_ITEMS } from "./checklistItems";
 
 async function requireAdminOrHr() {
-  const { role } = await getCurrentUserAndRole();
-  if (!["admin", "hr"].includes(role ?? "")) {
-    throw new Error("Only admin or HR can manage onboarding.");
-  }
+  await requireRole(["admin", "hr"], "Only admin or HR can manage onboarding.");
 }
 
 export async function addOnboardingEntry(formData: FormData) {
@@ -18,8 +15,7 @@ export async function addOnboardingEntry(formData: FormData) {
   const position = formData.get("position") as string;
   const start_date = formData.get("start_date") as string;
 
-  const supabase = createClient();
-  await supabase.from("onboarding_entries").insert({ name, position, start_date });
+  await query("INSERT INTO onboarding_entries (name, position, start_date) VALUES ($1, $2, $3)", [name, position, start_date]);
 
   revalidatePath("/onboarding");
 }
@@ -37,11 +33,14 @@ export async function updateOnboardingEntry(formData: FormData) {
     checklistUpdate[item.key] = formData.get(item.key) === "on";
   }
 
-  const supabase = createClient();
-  await supabase
-    .from("onboarding_entries")
-    .update({ name, position, start_date, ...checklistUpdate })
-    .eq("id", id);
+  // Column names come from the fixed CHECKLIST_ITEMS list, never from user input.
+  const keys = Object.keys(checklistUpdate);
+  const setChecklist = keys.map((k, i) => `"${k}" = $${i + 4}`).join(", ");
+  await query(
+    `UPDATE onboarding_entries SET name = $1, position = $2, start_date = $3${keys.length ? `, ${setChecklist}` : ""}
+      WHERE id = $${keys.length + 4}`,
+    [name, position, start_date, ...keys.map((k) => checklistUpdate[k]), id]
+  );
 
   revalidatePath("/onboarding");
 }

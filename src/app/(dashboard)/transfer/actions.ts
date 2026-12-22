@@ -1,29 +1,31 @@
 "use server";
 
-import { createClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
+import { query } from "@/lib/db";
+import { requireRole } from "@/lib/current-user";
 
 export async function fileTransferForm(formData: FormData) {
-  const supabase = createClient();
+  await requireRole(["admin", "hr", "manager"], "Only admin, HR, or manager can file a transfer form.");
 
-  await supabase.from("transfer_forms").insert({
-    employee_id: formData.get("employee_id"),
-    new_org_unit: formData.get("new_org_unit") || null,
-    new_title: formData.get("new_title") || null,
-    new_manager_id: formData.get("new_manager_id") || null,
-    reason: formData.get("reason"),
-    feedback: formData.get("feedback") || null,
-  });
+  await query(
+    `INSERT INTO transfer_forms (employee_id, new_org_unit, new_title, new_manager_id, reason, feedback)
+     VALUES ($1, $2, $3, $4, $5, $6)`,
+    [
+      formData.get("employee_id"),
+      formData.get("new_org_unit") || null,
+      formData.get("new_title") || null,
+      formData.get("new_manager_id") || null,
+      formData.get("reason"),
+      formData.get("feedback") || null,
+    ]
+  );
 
   revalidatePath("/transfer");
 }
 
 export async function convertToFullTime(employeeId: string) {
-  const supabase = createClient();
-  await supabase
-    .from("employees")
-    .update({ employment_type: "full_time", contract_end: null })
-    .eq("id", employeeId);
+  await requireRole(["admin", "hr"], "Only admin or HR can change employment type.");
+  await query("UPDATE employees SET employment_type = 'full_time', contract_end = NULL WHERE id = $1", [employeeId]);
 
   revalidatePath("/transfer");
 }

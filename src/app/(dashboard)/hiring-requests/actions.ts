@@ -1,28 +1,21 @@
 "use server";
 import { randomUUID } from "crypto";
 import { revalidatePath } from "next/cache";
-import { createClient } from "@/lib/supabase/server";
-import { getCurrentUserAndRole } from "@/lib/current-user";
+import { query, queryOne } from "@/lib/db";
+import { requireRole } from "@/lib/current-user";
 import { sendEmail } from "@/lib/send-email";
-
-const SITE_URL = "https://hrms-nine-pied.vercel.app";
+import { getSiteUrl } from "@/lib/site-url";
 
 export async function raiseHiringRequest(formData: FormData) {
-  const { role, email } = await getCurrentUserAndRole();
-  if (!["admin", "hr", "manager"].includes(role ?? "")) {
-    throw new Error("Only admin, HR, or manager can raise a hiring request.");
-  }
+  const { email } = await requireRole(["admin", "hr", "manager"], "Only admin, HR, or manager can raise a hiring request.");
 
   const position_title = formData.get("position_title") as string;
   const vacancies = Number(formData.get("vacancies")) || 1;
 
-  const supabase = createClient();
-
-  const { data: me } = await supabase
-    .from("reporting_structure")
-    .select("employee_name, manager_name, manager_email")
-    .eq("employee_email", (email ?? "").toLowerCase())
-    .maybeSingle();
+  const me = await queryOne<{ employee_name: string; manager_name: string; manager_email: string }>(
+    "SELECT employee_name, manager_name, manager_email FROM reporting_structure WHERE employee_email = $1",
+    [(email ?? "").toLowerCase()]
+  );
 
   if (!me?.manager_email) {
     throw new Error(
@@ -32,20 +25,19 @@ export async function raiseHiringRequest(formData: FormData) {
 
   const confirm_token = randomUUID();
 
-  const { error } = await supabase.from("hiring_requests").insert({
-    request_type: "new",
-    position_title,
-    vacancies,
-    requested_by_name: me.employee_name ?? email,
-    requested_by_email: email,
-    approver_name: me.manager_name,
-    approver_email: me.manager_email,
-    manager_confirmed: "pending",
-    confirm_token,
-    status: "pending_manager",
-  });
-  if (error) throw new Error(`Failed to raise hiring request: ${error.message}`);
+  try {
+    await query(
+      `INSERT INTO hiring_requests (
+         request_type, position_title, vacancies, requested_by_name, requested_by_email,
+         approver_name, approver_email, manager_confirmed, confirm_token, status
+       ) VALUES ('new', $1, $2, $3, $4, $5, $6, 'pending', $7, 'pending_manager')`,
+      [position_title, vacancies, me.employee_name ?? email, email, me.manager_name, me.manager_email, confirm_token]
+    );
+  } catch (err) {
+    throw new Error(`Failed to raise hiring request: ${err instanceof Error ? err.message : "unknown error"}`);
+  }
 
+  const SITE_URL = await getSiteUrl();
   const yesUrl = `${SITE_URL}/api/hiring-confirm?token=${confirm_token}&decision=yes`;
   const noUrl = `${SITE_URL}/api/hiring-confirm?token=${confirm_token}&decision=no`;
 
@@ -68,38 +60,26 @@ export async function raiseHiringRequest(formData: FormData) {
 }
 
 export async function decideHiringRequest(formData: FormData) {
-  const { role, email } = await getCurrentUserAndRole();
-  if (!["admin", "hr", "manager"].includes(role ?? "")) {
-    throw new Error("Only admin, HR, or manager can decide hiring requests.");
-  }
+  const { role, email } = await requireRole(["admin", "hr", "manager"], "Only admin, HR, or manager can decide hiring requests.");
 
   const id = formData.get("id") as string;
   const decision = formData.get("decision") as "yes" | "no";
 
-  const supabase = createClient();
-  const { data: reqRow, error: fetchErr } = await supabase
-    .from("hiring_requests")
-    .select("*")
-    .eq("id", id)
-    .single();
-  if (fetchErr || !reqRow) throw new Error("Could not find that hiring request.");
+  const reqRow = await queryOne("SELECT * FROM hiring_requests WHERE id = $1", [id]);
+  if (!reqRow) throw new Error("Could not find that hiring request.");
 
   if ((reqRow.approver_email ?? "").toLowerCase() !== (email ?? "").toLowerCase() && role !== "admin" && role !== "hr") {
     throw new Error("Only the assigned approver (or admin/HR) can decide this request.");
   }
 
+  if (decision !== "yes" && decision !== "no") throw new Error("Invalid decision.");
   const newStatus = decision === "yes" ? "awaiting_hr" : "rejected";
-  const { error } = await supabase
-    .from("hiring_requests")
-    .update({ manager_confirmed: decision, status: newStatus })
-    .eq("id", id);
-  if (error) throw new Error(`Failed to update request: ${error.message}`);
+  await query("UPDATE hiring_requests SET manager_confirmed = $1, status = $2 WHERE id = $3", [decision, newStatus, id]);
 
   if (decision === "yes") {
-    const { data: hrUsers } = await supabase
-      .from("allowed_users")
-      .select("email, full_name")
-      .in("role", ["hr", "admin"]);
+    const hrUsers = await query<{ email: string; full_name: string | null }>(
+      "SELECT email, full_name FROM allowed_users WHERE role IN ('hr', 'admin')"
+    );
 
     for (const hrUser of hrUsers ?? []) {
       await sendEmail({
@@ -113,20 +93,15 @@ export async function decideHiringRequest(formData: FormData) {
         `,
       });
     }
-    await supabase.from("hiring_requests").update({ hr_notified: true }).eq("id", id);
+    await query("UPDATE hiring_requests SET hr_notified = true WHERE id = $1", [id]);
   }
 
   revalidatePath("/hiring-requests");
 }
 
 export async function markHiringRequestFulfilled(formData: FormData) {
-  const { role } = await getCurrentUserAndRole();
-  if (!["admin", "hr"].includes(role ?? "")) {
-    throw new Error("Only admin or HR can mark a hiring request fulfilled.");
-  }
+  await requireRole(["admin", "hr"], "Only admin or HR can mark a hiring request fulfilled.");
   const id = formData.get("id") as string;
-  const supabase = createClient();
-  const { error } = await supabase.from("hiring_requests").update({ status: "fulfilled" }).eq("id", id);
-  if (error) throw new Error(`Failed to update request: ${error.message}`);
+  await query("UPDATE hiring_requests SET status = 'fulfilled' WHERE id = $1", [id]);
   revalidatePath("/hiring-requests");
 }

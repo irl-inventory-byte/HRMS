@@ -1,5 +1,5 @@
-import { createClient } from "@/lib/supabase/server";
-import { getCurrentUserAndRole } from "@/lib/current-user";
+import { query } from "@/lib/db";
+import { requireStaffPage } from "@/lib/current-user";
 import { applyLeave, updateLeaveStatus } from "./actions";
 import LeaveTable from "./LeaveTable";
 import ApplyLeaveForm from "./ApplyLeaveForm";
@@ -7,13 +7,11 @@ import ApplyLeaveForm from "./ApplyLeaveForm";
 const DEFAULTS: Record<string, number> = { casual: 12, sick: 10, earned: 15 };
 
 export default async function LeavePage() {
-  const supabase = createClient();
-
-  const [{ role }, { data: employees }, { data: requests }, { data: balances }] = await Promise.all([
-    getCurrentUserAndRole(),
-    supabase.from("employees").select("id, emp_id, name").order("name"),
-    supabase.from("leave_requests").select("*").order("created_at", { ascending: false }),
-    supabase.from("leave_balances").select("*"),
+  const [{ role }, employees, requests, balances] = await Promise.all([
+    requireStaffPage(),
+    query<{ id: string; emp_id: string; name: string }>("SELECT id, emp_id, name FROM employees ORDER BY name"),
+    query("SELECT * FROM leave_requests ORDER BY created_at DESC"),
+    query("SELECT * FROM leave_balances"),
   ]);
 
   const canApprove = ["admin", "hr", "manager"].includes(role ?? "");

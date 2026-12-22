@@ -1,13 +1,13 @@
-import { createClient } from "@/lib/supabase/server";
+import { query } from "@/lib/db";
+import { requireStaffPage } from "@/lib/current-user";
 import { Employee } from "@/types/hrms";
 import { fileTransferForm } from "./actions";
 
 export default async function TransferFormPage() {
-  const supabase = createClient();
-  const { data: employees } = await supabase
-    .from("employees")
-    .select("id, emp_id, name")
-    .eq("status", "active") as { data: Pick<Employee, "id" | "emp_id" | "name">[] | null };
+  await requireStaffPage();
+  const employees = await query<Pick<Employee, "id" | "emp_id" | "name">>(
+    "SELECT id, emp_id, name FROM employees WHERE status = 'active'"
+  );
 
   return (
     <>

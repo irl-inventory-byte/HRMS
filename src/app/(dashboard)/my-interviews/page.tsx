@@ -1,23 +1,20 @@
-import { createClient } from "@/lib/supabase/server";
-import { getCurrentUserAndRole } from "@/lib/current-user";
+import { query, queryOne } from "@/lib/db";
+import { requireStaffPage } from "@/lib/current-user";
 import MyInterviewsTable from "./MyInterviewsTable";
 import AwaitingSchedulingList from "./AwaitingSchedulingList";
 
 export default async function MyInterviewsPage() {
-  const { email } = await getCurrentUserAndRole();
-  const supabase = createClient();
+  const { email } = await requireStaffPage();
 
-  const { data: me } = email
-    ? await supabase.from("allowed_users").select("full_name").ilike("email", email).maybeSingle()
-    : { data: null };
+  const me = await queryOne<{ full_name: string | null }>(
+    "SELECT full_name FROM allowed_users WHERE lower(email) = lower($1)",
+    [email]
+  );
 
-  const { data: interviews } = email
-    ? await supabase
-        .from("interview_entries")
-        .select("*")
-        .ilike("manager_email", email)
-        .order("interview_date", { ascending: true, nullsFirst: false })
-    : { data: [] };
+  const interviews = await query(
+    "SELECT * FROM interview_entries WHERE lower(manager_email) = lower($1) ORDER BY interview_date ASC NULLS LAST",
+    [email]
+  );
 
   const rows = (interviews ?? []).map((i) => ({
     id: i.id,

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { query, queryOne } from "@/lib/db";
+import { getCurrentUserAndRole } from "@/lib/current-user";
 import { sendEmail } from "@/lib/send-email";
 
 export async function GET(req: NextRequest) {
@@ -10,14 +11,15 @@ export async function GET(req: NextRequest) {
     return new NextResponse("Invalid confirmation link.", { status: 400 });
   }
 
-  const supabase = createClient();
-  const { data: reqRow, error: fetchErr } = await supabase
-    .from("hiring_requests")
-    .select("*")
-    .eq("confirm_token", token)
-    .single();
+  // Same as before the move: the link only works for a signed-in user.
+  const { user } = await getCurrentUserAndRole();
+  if (!user) {
+    return NextResponse.redirect(new URL(`/login?returnTo=${encodeURIComponent(`/api/hiring-confirm?token=${token}&decision=${decision}`)}`, req.nextUrl.origin));
+  }
 
-  if (fetchErr || !reqRow) {
+  const reqRow = await queryOne("SELECT * FROM hiring_requests WHERE confirm_token::text = $1", [token]);
+
+  if (!reqRow) {
     return new NextResponse("This confirmation link is invalid or has already been used.", { status: 404 });
   }
 
@@ -26,20 +28,16 @@ export async function GET(req: NextRequest) {
   }
 
   const newStatus = decision === "yes" ? "awaiting_hr" : "rejected";
-  const { error } = await supabase
-    .from("hiring_requests")
-    .update({ manager_confirmed: decision, status: newStatus })
-    .eq("confirm_token", token);
-
-  if (error) {
-    return new NextResponse(`Failed to record your decision: ${error.message}`, { status: 500 });
+  try {
+    await query("UPDATE hiring_requests SET manager_confirmed = $1, status = $2 WHERE id = $3", [decision, newStatus, reqRow.id]);
+  } catch (error) {
+    return new NextResponse(`Failed to record your decision: ${error instanceof Error ? error.message : "unknown error"}`, { status: 500 });
   }
 
   if (decision === "yes") {
-    const { data: hrUsers } = await supabase
-      .from("allowed_users")
-      .select("email, full_name")
-      .in("role", ["hr", "admin"]);
+    const hrUsers = await query<{ email: string; full_name: string | null }>(
+      "SELECT email, full_name FROM allowed_users WHERE role IN ('hr', 'admin')"
+    );
 
     for (const hrUser of hrUsers ?? []) {
       await sendEmail({
@@ -53,7 +51,7 @@ export async function GET(req: NextRequest) {
         `,
       });
     }
-    await supabase.from("hiring_requests").update({ hr_notified: true }).eq("confirm_token", token);
+    await query("UPDATE hiring_requests SET hr_notified = true WHERE id = $1", [reqRow.id]);
   }
 
   return new NextResponse(

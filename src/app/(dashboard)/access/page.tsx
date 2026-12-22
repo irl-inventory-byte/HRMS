@@ -1,13 +1,12 @@
-import { createClient } from "@/lib/supabase/server";
-import { getCurrentUserAndRole } from "@/lib/current-user";
+import { query } from "@/lib/db";
+import { requireStaffPage } from "@/lib/current-user";
 import { addAllowedUser, removeAllowedUser } from "./actions";
 import AccessTable from "./AccessTable";
 
 const ROLES = ["admin", "hr", "manager", "interviewer", "employee", "candidate"];
 
 export default async function AccessControlPage() {
-  const supabase = createClient();
-  const { role } = await getCurrentUserAndRole();
+  const { role } = await requireStaffPage();
 
   if (role !== "admin") {
     return (
@@ -21,9 +20,9 @@ export default async function AccessControlPage() {
     );
   }
 
-  const [{ data: profiles }, { data: pending }] = await Promise.all([
-    supabase.from("profiles").select("id, email, role").order("email"),
-    supabase.from("allowed_users").select("email, full_name, role").order("email"),
+  const [profiles, pending] = await Promise.all([
+    query<{ id: string; email: string; role: string }>("SELECT id, email, role FROM profiles ORDER BY email"),
+    query<{ email: string; full_name: string; role: string }>("SELECT email, full_name, role FROM allowed_users ORDER BY email"),
   ]);
 
   return (
@@ -61,8 +60,8 @@ export default async function AccessControlPage() {
         <strong>HR</strong> handles people/hiring but not Leave approvals,{" "}
         <strong>Manager</strong> only sees Dashboard + Leave,{" "}
         <strong>Interviewer</strong> only sees Dashboard + Walk-in + Interviews, and{" "}
-        <strong>Employee</strong> only sees the Dashboard. Changing a role here updates Postgres
-        directly — Row Level Security enforces it even if someone tampers with the browser.
+        <strong>Employee</strong> only sees the Dashboard. Changing a role here takes effect on
+        their next page load, and the server enforces it even if someone tampers with the browser.
       </p>
 
       <div className="tablecard" style={{ marginBottom: 24 }}>

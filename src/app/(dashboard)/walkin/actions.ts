@@ -1,10 +1,11 @@
 "use server";
 
-import { createClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
+import { query } from "@/lib/db";
+import { requireRole } from "@/lib/current-user";
 
 export async function addWalkIn(formData: FormData) {
-  const supabase = createClient();
+  await requireRole(["admin", "hr"], "Only admin or HR can manage the walk-in queue.");
 
   const name = formData.get("name") as string;
   const email = formData.get("email") as string;
@@ -16,26 +17,25 @@ export async function addWalkIn(formData: FormData) {
     throw new Error("Name, email, and position applied for are required.");
   }
 
-  const { error } = await supabase.from("walkin_candidates").insert({
-    name,
-    email,
-    phone,
-    position_applied,
-    source,
-  });
-
-  if (error) {
-    throw new Error(`Failed to add candidate to queue: ${error.message}`);
+  try {
+    await query(
+      "INSERT INTO walkin_candidates (name, email, phone, position_applied, source) VALUES ($1, $2, $3, $4, $5)",
+      [name, email, phone, position_applied, source]
+    );
+  } catch (error) {
+    throw new Error(`Failed to add candidate to queue: ${error instanceof Error ? error.message : "unknown error"}`);
   }
 
   revalidatePath("/walkin");
 }
 
 export async function advanceQueue(id: string, status: "in_progress" | "done") {
-  const supabase = createClient();
-  const { error } = await supabase.from("walkin_candidates").update({ queue_status: status }).eq("id", id);
-  if (error) {
-    throw new Error(`Failed to update status: ${error.message}`);
+  await requireRole(["admin", "hr"], "Only admin or HR can manage the walk-in queue.");
+  if (status !== "in_progress" && status !== "done") throw new Error("Invalid status.");
+  try {
+    await query("UPDATE walkin_candidates SET queue_status = $1 WHERE id = $2", [status, id]);
+  } catch (error) {
+    throw new Error(`Failed to update status: ${error instanceof Error ? error.message : "unknown error"}`);
   }
   revalidatePath("/walkin");
 }

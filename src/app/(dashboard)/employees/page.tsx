@@ -1,15 +1,13 @@
-import { createClient } from "@/lib/supabase/server";
+import { query } from "@/lib/db";
+import { requireStaffPage } from "@/lib/current-user";
 import { Employee } from "@/types/hrms";
 import { addEmployee } from "./actions";
 import EmployeeTable from "./EmployeeTable";
 import NewJoinerForm from "./NewJoinerForm";
 
 export default async function EmployeesPage() {
-  const supabase = createClient();
-  const { data: employees } = await supabase
-    .from("employees")
-    .select("*")
-    .order("emp_id") as { data: Employee[] | null };
+  await requireStaffPage();
+  const employees = await query<Employee>("SELECT * FROM employees ORDER BY emp_id");
 
   const all = employees ?? [];
   const total = all.length;

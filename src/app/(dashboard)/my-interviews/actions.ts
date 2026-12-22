@@ -1,6 +1,6 @@
 "use server";
 import { revalidatePath } from "next/cache";
-import { createClient } from "@/lib/supabase/server";
+import { query, queryOne } from "@/lib/db";
 import { getCurrentUserAndRole } from "@/lib/current-user";
 
 export async function updateAssignedInterview(formData: FormData) {
@@ -12,37 +12,27 @@ export async function updateAssignedInterview(formData: FormData) {
   const outcome = formData.get("outcome") as string;
   const feedback = formData.get("feedback") as string;
 
-  const supabase = createClient();
+  const row = await queryOne<{ id: string; manager_email: string | null }>(
+    "SELECT id, manager_email FROM interview_entries WHERE id::text = $1",
+    [id]
+  );
 
-  const { data: row, error: findErr } = await supabase
-    .from("interview_entries")
-    .select("id, manager_email")
-    .eq("id", id)
-    .single();
-
-  if (findErr || !row) throw new Error("Could not find that interview.");
+  if (!row) throw new Error("Could not find that interview.");
   if ((row.manager_email ?? "").toLowerCase() !== email.toLowerCase()) {
     throw new Error("This interview isn't assigned to you.");
   }
 
-  const { data: me } = await supabase
-    .from("allowed_users")
-    .select("full_name")
-    .ilike("email", email)
-    .maybeSingle();
+  const me = await queryOne<{ full_name: string | null }>(
+    "SELECT full_name FROM allowed_users WHERE lower(email) = lower($1)",
+    [email]
+  );
 
-  const { error } = await supabase
-    .from("interview_entries")
-    .update({
-      interview_date,
-      outcome,
-      feedback,
-      interviewer_name: me?.full_name ?? email,
-      interviewer_id: user?.id ?? null,
-    })
-    .eq("id", id);
-
-  if (error) throw new Error(`Failed to save: ${error.message}`);
+  await query(
+    `UPDATE interview_entries
+        SET interview_date = $1, outcome = $2, feedback = $3, interviewer_name = $4, interviewer_id = $5
+      WHERE id = $6`,
+    [interview_date || null, outcome, feedback, me?.full_name ?? email, user?.id ?? null, row.id]
+  );
 
   revalidatePath("/my-interviews");
   revalidatePath("/interviews");

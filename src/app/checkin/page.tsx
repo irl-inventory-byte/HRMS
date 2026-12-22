@@ -1,13 +1,12 @@
-import { createClient } from "@/lib/supabase/server";
+import { query } from "@/lib/db";
+
+export const dynamic = "force-dynamic";
 import CheckInForm from "./CheckInForm";
 
 export default async function CheckInPage() {
-  const supabase = createClient();
-  const { data: openings } = await supabase
-    .from("job_openings")
-    .select("id, title")
-    .eq("status", "open")
-    .order("title");
+  const openings = await query<{ id: string; title: string }>(
+    "SELECT id, title FROM job_openings WHERE status = 'open' ORDER BY title"
+  );
 
   return (
     <div style={{ maxWidth: 420, margin: "60px auto", padding: "0 20px" }}>
