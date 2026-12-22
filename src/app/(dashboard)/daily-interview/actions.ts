@@ -1,26 +1,24 @@
 "use server";
 import { revalidatePath } from "next/cache";
-import { createClient } from "@/lib/supabase/server";
-import { getCurrentUserAndRole } from "@/lib/current-user";
+import { query } from "@/lib/db";
+import { requireRole } from "@/lib/current-user";
+import { assertCanUpdateInterview } from "@/lib/interview-access";
 
 export async function updateDailyInterview(formData: FormData) {
-  const { role } = await getCurrentUserAndRole();
-  if (!["admin", "hr", "interviewer"].includes(role ?? "")) {
-    throw new Error("Only admin, HR, or interviewer can update interviews.");
-  }
+  const current = await requireRole(["admin", "hr", "interviewer"], "Only admin, HR, or interviewer can update interviews.");
 
   const id = formData.get("id") as string;
   const interviewer_name = formData.get("interviewer_name") as string;
   const outcome = formData.get("outcome") as string;
   const feedback = formData.get("feedback") as string;
 
-  const supabase = createClient();
-  const { error } = await supabase
-    .from("interview_entries")
-    .update({ interviewer_name, outcome, feedback })
-    .eq("id", id);
+  await assertCanUpdateInterview(current, id);
 
-  if (error) throw new Error(`Failed to update interview: ${error.message}`);
+  await query(
+    "UPDATE interview_entries SET interviewer_name = $1, outcome = $2, feedback = $3 WHERE id = $4",
+    [interviewer_name, outcome, feedback, id]
+  );
+
   revalidatePath("/daily-interview");
   revalidatePath("/interviews");
 }

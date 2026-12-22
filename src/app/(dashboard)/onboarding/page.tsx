@@ -1,15 +1,13 @@
-import { createClient } from "@/lib/supabase/server";
+import { query } from "@/lib/db";
+import { requireStaffPage } from "@/lib/current-user";
 import { addOnboardingEntry } from "./actions";
 import { CHECKLIST_ITEMS } from "./checklistItems";
 import OnboardingTable from "./OnboardingTable";
 import NewJoinerOnboardingForm from "./NewJoinerOnboardingForm";
 
 export default async function OnboardingPage() {
-  const supabase = createClient();
-  const { data: rows } = await supabase
-    .from("onboarding_entries")
-    .select("*")
-    .order("start_date");
+  await requireStaffPage();
+  const rows = await query("SELECT * FROM onboarding_entries ORDER BY start_date");
 
   const today = new Date().toISOString().slice(0, 10);
 

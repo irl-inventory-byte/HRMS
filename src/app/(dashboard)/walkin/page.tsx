@@ -1,4 +1,6 @@
-import { createClient } from "@/lib/supabase/server";
+import { query } from "@/lib/db";
+import { requireStaffPage } from "@/lib/current-user";
+import { getSiteUrl } from "@/lib/site-url";
 import { WalkInCandidate } from "@/types/hrms";
 import { addWalkIn, advanceQueue } from "./actions";
 import { recordInterview } from "../interviews/actions";
@@ -10,18 +12,18 @@ import WalkInQueueTable from "./WalkInQueueTable";
 import AddWalkInForm from "./AddWalkInForm";
 
 export default async function WalkInPage() {
-  const supabase = createClient();
+  await requireStaffPage();
 
-  const { data: queue } = (await supabase
-    .from("walkin_candidates")
-    .select("*")
-    .order("created_at", { ascending: false })) as { data: WalkInCandidate[] | null };
+  const queue = await query<WalkInCandidate>("SELECT * FROM walkin_candidates ORDER BY created_at DESC");
 
   const emails = (queue ?? []).map((c) => c.email);
 
-  const { data: priorHistory } = emails.length
-    ? await supabase.from("job_applications").select("candidate_email, status").in("candidate_email", emails)
-    : { data: [] };
+  const priorHistory = emails.length
+    ? await query<{ candidate_email: string; status: string }>(
+        "SELECT candidate_email, status FROM job_applications WHERE candidate_email = ANY($1::text[])",
+        [emails]
+      )
+    : [];
 
   const historyByEmail = new Map<string, string[]>();
   for (const h of priorHistory ?? []) {
@@ -48,9 +50,9 @@ export default async function WalkInPage() {
   });
 
   // Interviews tied to walk-in candidates (matched by email)
-  const { data: allInterviews } = emails.length
-    ? await supabase.from("interview_entries").select("*").in("candidate_email", emails)
-    : { data: [] };
+  const allInterviews = emails.length
+    ? await query("SELECT * FROM interview_entries WHERE candidate_email = ANY($1::text[])", [emails])
+    : [];
 
   const walkinInterviews = allInterviews ?? [];
   const total = walkinInterviews.length;
@@ -82,12 +84,9 @@ export default async function WalkInPage() {
     source: w.source ?? "",
   }));
 
-  const { data: managers } = await supabase
-    .from("people")
-    .select("id, full_name, email")
-    .eq("role", "manager")
-    .eq("status", "active")
-    .order("full_name");
+  const managers = await query<{ id: string; full_name: string; email: string }>(
+    "SELECT id, full_name, email FROM people WHERE role = 'manager' AND status = 'active' ORDER BY full_name"
+  );
 
   const currentUserName = (await getCurrentUserDisplayName()) ?? "";
 
@@ -114,7 +113,7 @@ export default async function WalkInPage() {
         <div className="tile" style={{ borderTop: "3px solid #e2a33d" }}><div className="tile-value">{pending}</div><div className="tile-label">Pending</div></div>
       </div>
 
-      <CheckInQR url="https://hrms-nine-pied.vercel.app/checkin" />
+      <CheckInQR url={`${await getSiteUrl()}/checkin`} />
 
       <div className="card">
         <h4>Load candidate</h4>

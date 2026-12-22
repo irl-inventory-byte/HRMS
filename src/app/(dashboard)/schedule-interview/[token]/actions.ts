@@ -1,6 +1,6 @@
 "use server";
 import { revalidatePath } from "next/cache";
-import { createClient } from "@/lib/supabase/server";
+import { query, queryOne } from "@/lib/db";
 import { getCurrentUserAndRole } from "@/lib/current-user";
 import { getFreshAccessToken, createCalendarEvent } from "@/lib/google-calendar";
 
@@ -17,23 +17,21 @@ export async function confirmAndBookSlot(
 
     if (!date || !time) return { ok: false, error: "Please pick both a date and a time." };
 
-    const supabase = createClient();
-    const { data: row, error: findErr } = await supabase
-      .from("interview_entries")
-      .select("*")
-      .eq("confirm_token", token)
-      .maybeSingle();
-    if (findErr || !row) return { ok: false, error: "This confirmation link is invalid or has already been used." };
+    const row = await queryOne("SELECT * FROM interview_entries WHERE confirm_token = $1", [token]);
+    if (!row) return { ok: false, error: "This confirmation link is invalid or has already been used." };
 
     if ((row.manager_email ?? "").toLowerCase() !== email.toLowerCase()) {
       return { ok: false, error: "This interview isn't assigned to your account." };
     }
 
-    const { data: tokenRow } = await supabase
-      .from("google_oauth_tokens")
-      .select("refresh_token")
-      .eq("manager_email", email)
-      .maybeSingle();
+    if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) {
+      return { ok: false, error: "Google Calendar booking isn't set up for this app yet. Ask an admin to add the Google Calendar settings." };
+    }
+
+    const tokenRow = await queryOne<{ refresh_token: string }>(
+      "SELECT refresh_token FROM google_oauth_tokens WHERE lower(manager_email) = lower($1)",
+      [email]
+    );
     if (!tokenRow?.refresh_token) {
       return { ok: false, error: "Google Calendar isn't connected yet. Please connect it first." };
     }
@@ -65,19 +63,17 @@ export async function confirmAndBookSlot(
       attendeeEmails: [email, row.candidate_email].filter(Boolean) as string[],
     });
 
-    const { error: updateErr } = await supabase
-      .from("interview_entries")
-      .update({
-        manager_confirmed: "yes",
-        interview_date: date,
-        calendar_event_id: event.id,
-        calendar_event_link: event.htmlLink,
-      })
-      .eq("id", row.id);
-    if (updateErr) {
+    try {
+      await query(
+        `UPDATE interview_entries
+            SET manager_confirmed = 'yes', interview_date = $1, calendar_event_id = $2, calendar_event_link = $3
+          WHERE id = $4`,
+        [date, event.id, event.htmlLink, row.id]
+      );
+    } catch (updateErr) {
       return {
         ok: false,
-        error: `Booked on Google Calendar, but failed to update the interview record: ${updateErr.message}`,
+        error: `Booked on Google Calendar, but failed to update the interview record: ${updateErr instanceof Error ? updateErr.message : "unknown error"}`,
       };
     }
 

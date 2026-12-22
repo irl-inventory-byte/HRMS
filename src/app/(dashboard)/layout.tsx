@@ -1,12 +1,12 @@
 import Nav from "@/components/Nav";
-import { getCurrentUserAndRole } from "@/lib/current-user";
+import { requireStaffPage } from "@/lib/current-user";
 
 export default async function DashboardLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const { email, role, realRole, isViewingAs } = await getCurrentUserAndRole();
+  const { email, role, realRole, isViewingAs } = await requireStaffPage();
 
   return (
     <div className="shell">

@@ -2,25 +2,15 @@
 
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
-import { createClient } from "@/lib/supabase/server";
+import { getCurrentUserAndRole } from "@/lib/current-user";
 
 const VIEW_AS_COOKIE = "hrms_view_as_role";
 const VIEWABLE_ROLES = ["hr", "manager", "interviewer", "employee", "candidate"];
 
 async function requireRealAdmin() {
-  const supabase = createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { user, realRole } = await getCurrentUserAndRole();
   if (!user) throw new Error("Not signed in.");
-
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("role")
-    .eq("id", user.id)
-    .maybeSingle();
-
-  if (profile?.role !== "admin") {
+  if (realRole !== "admin") {
     throw new Error("Only your real admin account can switch views.");
   }
 }
@@ -35,9 +25,10 @@ export async function setViewAsRole(
       return { ok: false, error: "Not a valid role to view as." };
     }
 
-    cookies().set(VIEW_AS_COOKIE, role, {
+    (await cookies()).set(VIEW_AS_COOKIE, role, {
       path: "/",
       httpOnly: true,
+      secure: true,
       sameSite: "lax",
       maxAge: 60 * 60 * 24, // 24 hours
     });
@@ -51,7 +42,7 @@ export async function setViewAsRole(
 
 export async function clearViewAsRole(): Promise<{ ok: true } | { ok: false; error: string }> {
   try {
-    cookies().set(VIEW_AS_COOKIE, "", { path: "/", maxAge: 0 });
+    (await cookies()).set(VIEW_AS_COOKIE, "", { path: "/", maxAge: 0 });
     revalidatePath("/", "layout");
     return { ok: true };
   } catch (err) {

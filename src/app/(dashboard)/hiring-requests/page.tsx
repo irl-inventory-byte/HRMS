@@ -1,15 +1,11 @@
-import { createClient } from "@/lib/supabase/server";
-import { getCurrentUserAndRole } from "@/lib/current-user";
+import { query } from "@/lib/db";
+import { requireStaffPage } from "@/lib/current-user";
 import { raiseHiringRequest, decideHiringRequest, markHiringRequestFulfilled } from "./actions";
 
 export default async function HiringRequestsPage() {
-  const supabase = createClient();
-  const { role, email } = await getCurrentUserAndRole();
+  const { role, email } = await requireStaffPage();
 
-  const { data: requests } = await supabase
-    .from("hiring_requests")
-    .select("*")
-    .order("created_at", { ascending: false });
+  const requests = await query("SELECT * FROM hiring_requests ORDER BY created_at DESC NULLS LAST");
 
   const isAdminOrHr = role === "admin" || role === "hr";
   const myApprovals = (requests ?? []).filter(

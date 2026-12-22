@@ -1,17 +1,12 @@
-import { createClient } from "@/lib/supabase/server";
-import { getCurrentUserAndRole } from "@/lib/current-user";
+import { queryOne } from "@/lib/db";
+import { requireStaffPage } from "@/lib/current-user";
 import ScheduleForm from "./ScheduleForm";
 
-export default async function ScheduleInterviewPage({ params }: { params: { token: string } }) {
-  const { token } = params;
-  const supabase = createClient();
-  const { email } = await getCurrentUserAndRole();
+export default async function ScheduleInterviewPage({ params }: { params: Promise<{ token: string }> }) {
+  const { token } = await params;
+  const { email } = await requireStaffPage();
 
-  const { data: row } = await supabase
-    .from("interview_entries")
-    .select("*")
-    .eq("confirm_token", token)
-    .maybeSingle();
+  const row = await queryOne("SELECT * FROM interview_entries WHERE confirm_token = $1", [token]);
 
   if (!row) {
     return (
@@ -45,11 +40,11 @@ export default async function ScheduleInterviewPage({ params }: { params: { toke
     );
   }
 
-  const { data: tokenRow } = await supabase
-    .from("google_oauth_tokens")
-    .select("manager_email")
-    .eq("manager_email", email)
-    .maybeSingle();
+  const googleConfigured = !!(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET && process.env.GOOGLE_REDIRECT_URI);
+  const tokenRow = await queryOne(
+    "SELECT manager_email FROM google_oauth_tokens WHERE lower(manager_email) = lower($1)",
+    [email]
+  );
 
   const googleConnected = !!tokenRow;
 
@@ -61,7 +56,12 @@ export default async function ScheduleInterviewPage({ params }: { params: { toke
           <strong>{row.candidate_name ?? row.candidate_email}</strong> — round {row.round}, {row.position_label ?? "role"}
         </p>
 
-        {!googleConnected ? (
+        {!googleConfigured ? (
+          <p style={{ color: "var(--text-dim)", fontSize: 13 }}>
+            Google Calendar booking isn&apos;t set up for this app yet. Ask an admin to add the Google Calendar
+            settings, then come back to this link.
+          </p>
+        ) : !googleConnected ? (
           <>
             <p style={{ color: "var(--text-dim)", fontSize: 13 }}>
               Connect your Google Calendar once so interviews you confirm get booked automatically.

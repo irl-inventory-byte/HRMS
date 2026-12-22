@@ -1,23 +1,17 @@
-import { createClient } from "@/lib/supabase/server";
+import { query } from "@/lib/db";
+import { requireStaffPage } from "@/lib/current-user";
 import { CHECKLIST_ITEMS } from "./onboarding/checklistItems";
 
 export default async function DashboardPage() {
-  const supabase = createClient();
+  await requireStaffPage();
 
-  const [
-    { data: employees },
-    { data: jobOpenings },
-    { data: leaveRequests },
-    { data: applications },
-    { data: interviews },
-    { data: onboardingEntries },
-  ] = await Promise.all([
-    supabase.from("employees").select("id, name, status, org_unit, created_at"),
-    supabase.from("job_openings").select("org_unit, vacancies, status"),
-    supabase.from("leave_requests").select("id, employee_id, leave_type, status, created_at"),
-    supabase.from("job_applications").select("id, candidate_name, status, created_at"),
-    supabase.from("interview_entries").select("id, candidate_email, outcome, round, created_at"),
-    supabase.from("onboarding_entries").select("id, name, created_at, *"),
+  const [employees, jobOpenings, leaveRequests, applications, interviews, onboardingEntries] = await Promise.all([
+    query("SELECT id, name, status, org_unit, created_at FROM employees"),
+    query("SELECT org_unit, vacancies, status FROM job_openings"),
+    query("SELECT id, employee_id, leave_type, status, created_at FROM leave_requests"),
+    query("SELECT id, candidate_name, status, created_at FROM job_applications"),
+    query("SELECT id, candidate_email, outcome, round, created_at FROM interview_entries"),
+    query("SELECT * FROM onboarding_entries"),
   ]);
 
   const employeeMap = new Map((employees ?? []).map((e) => [e.id, e]));
@@ -35,7 +29,7 @@ export default async function DashboardPage() {
   const newApplications = (applications ?? []).filter((a) => a.status === "new").length;
   const pendingInterviews = (interviews ?? []).filter((i) => i.outcome === "pending").length;
   const incompleteOnboarding = (onboardingEntries ?? []).filter(
-    (o) => !CHECKLIST_ITEMS.every((item) => o[item.key] === true)
+    (o) => !CHECKLIST_ITEMS.every((item) => o[item.key as string] === true)
   ).length;
   const needsAttention = pendingLeave + newApplications + pendingInterviews + incompleteOnboarding;
 
