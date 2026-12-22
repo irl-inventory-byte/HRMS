@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 // Lightweight gate: anyone without a session cookie is sent to /login.
 // The real checks (valid session, approved account, role) run on the server
 // in every page and action.
-const PUBLIC_PATHS = ["/login", "/api/login", "/api/callback", "/api/logout", "/checkin", "/apply"];
+const PUBLIC_PATHS = ["/login", "/api/login", "/api/logout", "/checkin", "/apply"];
 
 export function middleware(request: NextRequest) {
   const { pathname, search } = request.nextUrl;

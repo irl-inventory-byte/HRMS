@@ -10,7 +10,6 @@
   },
   "dependencies": {
     "next": "15.5.31",
-    "openid-client": "^6.8.1",
     "pg": "^8.23.1",
     "qrcode.react": "^4.2.0",
     "react": "19.1.0",

@@ -1,6 +1,6 @@
 # HRMS
 
-Employee HRMS dashboard — Next.js 15 (TypeScript, App Router) + PostgreSQL, hosted on Replit with Replit sign-in.
+Employee HRMS dashboard — Next.js 15 (TypeScript, App Router) + PostgreSQL, hosted on Replit.
 
 ## Features
 - Employee directory
@@ -14,7 +14,7 @@ Employee HRMS dashboard — Next.js 15 (TypeScript, App Router) + PostgreSQL, ho
 ## Setup
 1. Provision PostgreSQL and set `DATABASE_URL`. The schema came from `supabase/schema.sql` (kept for reference; its RLS policies are now enforced in server code).
 2. Apply `db/replit-auth.sql` (sessions table and sign-in columns/indexes).
-3. Sign-in uses Replit's OpenID Connect (`REPL_ID`). A user can sign in if their email matches a row in `profiles`, or is listed in `allowed_users` (a profile is created with that role).
+3. Sign-in is email only (no password or code). A user can sign in if their email matches a row in `profiles`, or is listed in `allowed_users` (a profile is created with that role).
 4. Optional env vars are listed in `.env.example`; email and calendar features switch off when they are missing.
 5. `npm install && npm run dev`
 

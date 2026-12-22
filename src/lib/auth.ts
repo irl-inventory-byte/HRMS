@@ -1,31 +1,16 @@
 import "server-only";
 import crypto from "crypto";
-import * as oidc from "openid-client";
 import { query, queryOne } from "@/lib/db";
 
-export const ISSUER_URL = process.env.ISSUER_URL ?? "https://replit.com/oidc";
 export const SESSION_COOKIE = "sid";
 export const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-export const OIDC_COOKIE_TTL_S = 10 * 60;
 
 export type SessionData = {
   user: {
-    id: string; // sign-in provider user id
+    id: string; // profiles.id
     email: string;
-    firstName: string | null;
-    lastName: string | null;
   };
 };
-
-let oidcConfig: oidc.Configuration | null = null;
-
-export async function getOidcConfig(): Promise<oidc.Configuration> {
-  if (!oidcConfig) {
-    if (!process.env.REPL_ID) throw new Error("REPL_ID is not set.");
-    oidcConfig = await oidc.discovery(new URL(ISSUER_URL), process.env.REPL_ID);
-  }
-  return oidcConfig;
-}
 
 export function cookieOptions(maxAgeSeconds: number) {
   return {
@@ -80,34 +65,27 @@ export async function deleteSession(sid: string | undefined): Promise<void> {
 }
 
 export type LoginDecision =
-  | { ok: true; profileId: string; role: string }
-  | { ok: false; reason: "not_approved" | "unverified" | "no_email" };
+  | { ok: true; profileId: string; email: string; role: string }
+  | { ok: false; reason: "not_approved" | "no_email" };
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /**
- * Staff access rules (enforced on every sign-in):
+ * Email-only sign-in (chosen by the app owner; there is no password or code).
  *  1. An existing profile with this email keeps its role.
  *  2. Otherwise, an email on the approved list (allowed_users) gets a new
  *     profile with the role set there.
  *  3. Anyone else is turned away.
  */
-export async function resolveLogin(claims: Record<string, unknown>): Promise<LoginDecision> {
-  const email = typeof claims.email === "string" ? claims.email.trim().toLowerCase() : "";
-  if (!email) return { ok: false, reason: "no_email" };
-  if (claims.email_verified !== true) return { ok: false, reason: "unverified" };
+export async function resolveLogin(rawEmail: unknown): Promise<LoginDecision> {
+  const email = typeof rawEmail === "string" ? rawEmail.trim().toLowerCase() : "";
+  if (!email || email.length > 254 || !EMAIL_RE.test(email)) return { ok: false, reason: "no_email" };
 
-  const userId = String(claims.sub);
-
-  const existing = await queryOne<{ id: string; role: string; replit_user_id: string | null }>(
-    `SELECT id, role, replit_user_id FROM profiles WHERE lower(email) = $1`,
+  const existing = await queryOne<{ id: string; role: string }>(
+    `SELECT id, role FROM profiles WHERE lower(email) = $1`,
     [email]
   );
-  if (existing) {
-    if (existing.replit_user_id !== userId) {
-      await query(`UPDATE profiles SET replit_user_id = NULL WHERE replit_user_id = $1 AND id <> $2`, [userId, existing.id]);
-      await query(`UPDATE profiles SET replit_user_id = $1 WHERE id = $2`, [userId, existing.id]);
-    }
-    return { ok: true, profileId: existing.id, role: existing.role };
-  }
+  if (existing) return { ok: true, profileId: existing.id, email, role: existing.role };
 
   const allowed = await queryOne<{ role: string }>(
     `SELECT role FROM allowed_users WHERE lower(email) = $1`,
@@ -115,10 +93,9 @@ export async function resolveLogin(claims: Record<string, unknown>): Promise<Log
   );
   if (!allowed) return { ok: false, reason: "not_approved" };
 
-  await query(`UPDATE profiles SET replit_user_id = NULL WHERE replit_user_id = $1`, [userId]);
   const created = await queryOne<{ id: string; role: string }>(
-    `INSERT INTO profiles (email, role, replit_user_id) VALUES ($1, $2, $3) RETURNING id, role`,
-    [email, allowed.role, userId]
+    `INSERT INTO profiles (email, role) VALUES ($1, $2) RETURNING id, role`,
+    [email, allowed.role]
   );
-  return { ok: true, profileId: created!.id, role: created!.role };
+  return { ok: true, profileId: created!.id, email, role: created!.role };
 }

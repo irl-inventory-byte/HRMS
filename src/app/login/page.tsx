@@ -2,9 +2,8 @@ import Image from "next/image";
 
 const ERRORS: Record<string, string> = {
   not_approved:
-    "Your account isn't on the approved list for this app. Ask an admin to add your email in Access Control, then try again.",
-  unverified: "Please verify your email address with your sign-in account first, then try again.",
-  no_email: "Your sign-in account doesn't have an email address. Add one, then try again.",
+    "This email isn't on the approved list for this app. Ask an admin to add it in Access Control, then try again.",
+  no_email: "Please enter a valid email address.",
   failed: "Sign-in didn't complete. Please try again.",
 };
 
@@ -15,7 +14,6 @@ export default async function LoginPage({
 }) {
   const { error, returnTo } = await searchParams;
   const message = error ? ERRORS[error] ?? ERRORS.failed : null;
-  const loginHref = `/api/login${returnTo ? `?returnTo=${encodeURIComponent(returnTo)}` : ""}`;
 
   return (
     <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center" }}>
@@ -29,11 +27,23 @@ export default async function LoginPage({
         {message && (
           <p style={{ color: "#e2493d", fontSize: 13, marginBottom: 16 }}>{message}</p>
         )}
-        <a href={loginHref} style={{ display: "block" }}>
-          <button type="button" style={{ width: "100%" }}>
+        <form method="post" action="/api/login" style={{ textAlign: "left" }}>
+          <input type="hidden" name="returnTo" value={returnTo ?? "/"} />
+          <label htmlFor="email">Work email</label>
+          <input
+            id="email"
+            name="email"
+            type="email"
+            required
+            autoComplete="email"
+            autoFocus
+            placeholder="you@instawork.com"
+            style={{ marginBottom: 16 }}
+          />
+          <button type="submit" style={{ width: "100%" }}>
             Sign in
           </button>
-        </a>
+        </form>
       </div>
     </div>
   );

@@ -1,34 +1,32 @@
 import { NextRequest, NextResponse } from "next/server";
-import * as oidc from "openid-client";
-import { cookieOptions, getOidcConfig, getOrigin, getSafeReturnTo, OIDC_COOKIE_TTL_S } from "@/lib/auth";
+import { cookieOptions, createSession, getOrigin, getSafeReturnTo, resolveLogin, SESSION_COOKIE, SESSION_TTL_MS } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
+// Old links to /api/login just go to the sign-in page.
 export async function GET(req: NextRequest) {
-  const config = await getOidcConfig();
-  const callbackUrl = `${getOrigin(req.headers)}/api/callback`;
-  const returnTo = getSafeReturnTo(req.nextUrl.searchParams.get("returnTo"));
+  const url = new URL("/login", getOrigin(req.headers));
+  const returnTo = req.nextUrl.searchParams.get("returnTo");
+  if (returnTo) url.searchParams.set("returnTo", getSafeReturnTo(returnTo));
+  return NextResponse.redirect(url, 303);
+}
 
-  const state = oidc.randomState();
-  const nonce = oidc.randomNonce();
-  const codeVerifier = oidc.randomPKCECodeVerifier();
-  const codeChallenge = await oidc.calculatePKCECodeChallenge(codeVerifier);
+export async function POST(req: NextRequest) {
+  const origin = getOrigin(req.headers);
+  const form = await req.formData();
+  const email = form.get("email");
+  const returnTo = getSafeReturnTo(form.get("returnTo"));
 
-  const redirectTo = oidc.buildAuthorizationUrl(config, {
-    redirect_uri: callbackUrl,
-    scope: "openid email profile offline_access",
-    code_challenge: codeChallenge,
-    code_challenge_method: "S256",
-    prompt: "login consent",
-    state,
-    nonce,
-  });
+  const decision = await resolveLogin(email);
+  if (!decision.ok) {
+    const url = new URL("/login", origin);
+    url.searchParams.set("error", decision.reason);
+    if (returnTo !== "/") url.searchParams.set("returnTo", returnTo);
+    return NextResponse.redirect(url, 303);
+  }
 
-  const res = NextResponse.redirect(redirectTo.href);
-  const opts = cookieOptions(OIDC_COOKIE_TTL_S);
-  res.cookies.set("code_verifier", codeVerifier, opts);
-  res.cookies.set("nonce", nonce, opts);
-  res.cookies.set("state", state, opts);
-  res.cookies.set("return_to", returnTo, opts);
+  const sid = await createSession({ user: { id: decision.profileId, email: decision.email } });
+  const res = NextResponse.redirect(new URL(returnTo, origin), 303);
+  res.cookies.set(SESSION_COOKIE, sid, cookieOptions(Math.floor(SESSION_TTL_MS / 1000)));
   return res;
 }
